@@ -60,8 +60,11 @@ describe('Share draft session recovery HTTP contract', () => {
     http
       .expectOne(environment.mainApiUrl + '/auth/refresh')
       .flush({}, { status: 401, statusText: 'Unauthorized' });
-    // Both the refresh endpoint and original request can invoke the existing logout path.
-    const logouts = http.match(environment.mainApiUrl + '/auth/logout');
+    // Both the refresh endpoint and original request can trigger cookie logout.
+    const logouts = http.match({
+      method: 'POST',
+      url: environment.mainApiUrl + '/auth/refresh/logout',
+    });
     expect(logouts.length).toBeGreaterThan(0);
     logouts.forEach((request) => request.flush({}));
     expect(failed).toBeTrue();
