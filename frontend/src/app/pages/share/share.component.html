@@ -260,12 +260,17 @@
     </p>
 
     <ng-container *ngIf="!previewLoading && !previewError && preview">
-      <img
-        *ngIf="preview.kind === 'image' && preview.imageUrl"
-        [src]="preview.imageUrl"
-        [alt]="preview.name"
-        class="share-preview-image"
-      />
+      @if (preview.imageUrl; as imageUrl) {
+        <!-- Give each object URL its own element and error handler. -->
+        @for (url of [imageUrl]; track url) {
+          <img
+            [src]="url"
+            [alt]="preview.name"
+            (error)="onPreviewImageError(url)"
+            class="share-preview-image"
+          />
+        }
+      }
       <iframe
         *ngIf="preview.kind === 'pdf' && preview.pdfUrl"
         [src]="preview.pdfUrl"
