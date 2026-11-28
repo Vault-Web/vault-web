@@ -298,6 +298,7 @@
         - 📄 [access-tokens.component.ts](frontend/src/app/pages/access-tokens/access-tokens.component.ts)
       - 📁 **cloud**
         - 📄 [cloud-file-save.spec.ts](frontend/src/app/pages/cloud/cloud-file-save.spec.ts)
+        - 📄 [cloud-storage-quota.spec.ts](frontend/src/app/pages/cloud/cloud-storage-quota.spec.ts)
         - 📄 [cloud.component.html](frontend/src/app/pages/cloud/cloud.component.html)
         - 📄 [cloud.component.scss](frontend/src/app/pages/cloud/cloud.component.scss)
         - 📄 [cloud.component.spec.ts](frontend/src/app/pages/cloud/cloud.component.spec.ts)
