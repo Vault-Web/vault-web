@@ -52,6 +52,11 @@ export interface CloudMediaPreview {
   expiresIn: number;
 }
 
+export interface CloudStorageQuota {
+  usedBytes: number;
+  quotaBytes: number | null;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -71,6 +76,14 @@ export class CloudService {
       String(includeChildCounts),
     );
     return this.http.get<FolderDto>(`${this.apiUrl}/folders`, { params });
+  }
+
+  getStorageQuota(): Observable<CloudStorageQuota> {
+    return this.http.get<CloudStorageQuota>(`${this.apiUrl}/folders/quota`, {
+      context: new HttpContext()
+        .set(REQUIRE_ACTIVE_SESSION, true)
+        .set(SKIP_GLOBAL_ERROR_PAGE, true),
+    });
   }
 
   getFolderByPath(

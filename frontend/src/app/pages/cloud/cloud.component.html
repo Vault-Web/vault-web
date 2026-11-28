@@ -15,6 +15,28 @@
           {{ totalItemsInView }} items in this folder
         </ng-container>
       </p>
+      @if (!sharedMode && storageQuota; as quota) {
+        @let used = formatFileSize(quota.usedBytes);
+        @let limit = quota.quotaBytes;
+        <p class="cloud-subtitle text-xxs sm:text-xs" aria-live="polite">
+          @if (limit === null) {
+            {{ used }} used · No storage limit
+          } @else {
+            {{ used }} of {{ formatFileSize(limit) }} used
+          }
+        </p>
+        @if (limit !== null && limit > 0) {
+          <meter
+            class="block w-full max-w-48"
+            aria-label="Cloud storage"
+            [attr.aria-valuetext]="
+              used + ' of ' + formatFileSize(limit) + ' used'
+            "
+            [max]="limit"
+            [value]="quota.usedBytes"
+          ></meter>
+        }
+      }
     </div>
     <div class="cloud-headline-actions">
       <p-button
