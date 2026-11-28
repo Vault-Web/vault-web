@@ -8,7 +8,7 @@ import {
 import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { of, throwError, Subject } from 'rxjs';
+import { EMPTY, of, throwError, Subject } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { UiToastService } from '../../core/services/ui-toast.service';
 import { CloudComponent } from './cloud.component';
@@ -1302,6 +1302,7 @@ describe('CloudComponent Secure Send Flow', () => {
       'getRootFolder',
       'getFolderByPath',
       'getFolderContent',
+      'getStorageQuota',
       'createSecureSendLink',
       'listSecureSendLinks',
       'revokeSecureSendLink',
@@ -1313,6 +1314,7 @@ describe('CloudComponent Secure Send Flow', () => {
     cloudServiceSpy.getFolderContent.and.returnValue(
       of({ content: [], totalElements: 0, totalPages: 0, page: 0 } as any),
     );
+    cloudServiceSpy.getStorageQuota.and.returnValue(EMPTY);
 
     toastSpy = jasmine.createSpyObj('UiToastService', [
       'success',

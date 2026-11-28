@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   ElementRef,
@@ -30,9 +31,10 @@ import { SearchResultDto } from '../../models/dtos/SearchResultDto';
 import { ScanJobDto } from '../../models/dtos/ScanJobDto';
 import { FileScanResultDto } from '../../models/dtos/FileScanResultDto';
 import { FileChecksumDto } from '../../models/dtos/FileChecksumDto';
-import { CloudService } from '../../services/cloud.service';
+import { CloudService, CloudStorageQuota } from '../../services/cloud.service';
 import {
   Observable,
+  Subject,
   Subscription,
   EMPTY,
   catchError,
@@ -43,6 +45,7 @@ import {
   map,
   mergeMap,
   of,
+  switchMap,
   take,
   takeWhile,
   tap,
@@ -70,6 +73,7 @@ interface Breadcrumb {
 }
 
 const SIZE_REQUEST_CONCURRENCY = 3;
+const STORAGE_QUOTA_REFRESH_DELAY_MS = 150;
 
 interface CloudEntry {
   kind: 'folder' | 'file';
@@ -117,6 +121,10 @@ export class CloudComponent implements OnInit, OnDestroy {
   error?: string;
   breadcrumbs: Breadcrumb[] = [];
   rootPath = '';
+  storageQuota: CloudStorageQuota | null = null;
+  private storageQuotaSupported = true;
+  private readonly storageQuotaRefresh = new Subject<void>();
+  private storageQuotaSubscription?: Subscription;
 
   showFileEditor = false;
   editingFile: FileDto | null = null;
@@ -290,7 +298,49 @@ export class CloudComponent implements OnInit, OnDestroy {
     );
   }
 
+  private showStorageWriteError(
+    summary: string,
+    err: unknown,
+    shared = false,
+  ): void {
+    const message = this.getErrorMessage(err);
+    const legacyQuotaMessage =
+      /^(?:Edit rejected: )?storage limit of \d+ MB would be exceeded$/i;
+    if (
+      err instanceof HttpErrorResponse &&
+      err.status === 400 &&
+      (err.headers.get('X-Cloud-Error-Code') === 'STORAGE_QUOTA_EXCEEDED' ||
+        legacyQuotaMessage.test(message.trim()))
+    ) {
+      this.toast.error(
+        'Storage limit reached',
+        shared
+          ? 'Choose a smaller file or ask the share owner to free up storage.'
+          : 'Choose a smaller file or delete files from your Cloud to free up storage.',
+      );
+      return;
+    }
+    this.toast.error(summary, message);
+  }
+
   ngOnInit(): void {
+    this.storageQuotaSubscription = this.storageQuotaRefresh
+      .pipe(
+        // The backend scans the whole root. Batch nearby upload completions and
+        // cancel an older refresh as soon as a newer result is needed.
+        switchMap(() =>
+          timer(STORAGE_QUOTA_REFRESH_DELAY_MS).pipe(
+            switchMap(() => this.cloudService.getStorageQuota()),
+            catchError((error: HttpErrorResponse) => {
+              if (error.status === 404) this.storageQuotaSupported = false;
+              return of(null);
+            }),
+          ),
+        ),
+      )
+      .subscribe((quota) => {
+        this.storageQuota = quota;
+      });
     this.loadSharingMeta();
     this.createMenuItems = [
       {
@@ -342,6 +392,12 @@ export class CloudComponent implements OnInit, OnDestroy {
       },
     ];
     this.loadRootFolder();
+  }
+
+  private refreshStorageQuota(): void {
+    if (!this.sharedMode && this.storageQuotaSupported) {
+      this.storageQuotaRefresh.next();
+    }
   }
 
   get breadcrumbItems(): MenuItem[] {
@@ -555,6 +611,7 @@ export class CloudComponent implements OnInit, OnDestroy {
         this.rootPath = folder.path;
         this.updateBreadcrumbs(folder.path);
         this.loadFolderContent('/', 0);
+        this.refreshStorageQuota();
       },
       error: () => {
         if (requestId !== this.contentRequestId) return;
@@ -963,6 +1020,7 @@ export class CloudComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.storageQuotaSubscription?.unsubscribe();
     this.cancelFileEdit();
     // Invalidate in-flight callbacks and drop any pending poll timer.
     this.scanRunId++;
@@ -1419,7 +1477,7 @@ export class CloudComponent implements OnInit, OnDestroy {
         );
       } catch (err: unknown) {
         this.saveStatus = 'error';
-        this.toast.error('Save failed', this.getErrorMessage(err));
+        this.showStorageWriteError('Save failed', err, true);
       } finally {
         this.isSavingFile = false;
       }
@@ -1463,6 +1521,7 @@ export class CloudComponent implements OnInit, OnDestroy {
       this.originalFileName = nameToSave;
 
       this.navigateToFolder(this.currentFolder?.path);
+      this.refreshStorageQuota();
       if (
         this.fileContent === contentToSave &&
         this.newFileName.trim() === nameToSave
@@ -1484,7 +1543,7 @@ export class CloudComponent implements OnInit, OnDestroy {
       );
     } catch (err: unknown) {
       this.saveStatus = 'error';
-      this.toast.error('Save failed', this.getErrorMessage(err));
+      this.showStorageWriteError('Save failed', err);
     } finally {
       this.isSavingFile = false;
     }
@@ -1501,22 +1560,21 @@ export class CloudComponent implements OnInit, OnDestroy {
             `"${file.name}" uploaded successfully.`,
           );
         },
-        error: (err) =>
-          this.toast.error('Upload failed', this.getErrorMessage(err)),
+        error: (err) => this.showStorageWriteError('Upload failed', err, true),
       });
       return;
     }
     this.cloudService.uploadFile(folderPath, file).subscribe({
       next: () => {
         this.navigateToFolder(this.currentFolder?.path);
+        this.refreshStorageQuota();
         this.closeFileEditor();
         this.toast.success(
           'Upload complete',
           `"${file.name}" uploaded successfully.`,
         );
       },
-      error: (err) =>
-        this.toast.error('Upload failed', this.getErrorMessage(err)),
+      error: (err) => this.showStorageWriteError('Upload failed', err),
     });
   }
 
@@ -1605,6 +1663,7 @@ export class CloudComponent implements OnInit, OnDestroy {
     this.cloudService.deleteFolder(relativePath).subscribe({
       next: () => {
         this.navigateToFolder(this.currentFolder?.path);
+        this.refreshStorageQuota();
         this.toast.success(
           'Folder deleted',
           `"${this.getNameFromPath(folderPath)}" removed.`,
@@ -1652,6 +1711,7 @@ export class CloudComponent implements OnInit, OnDestroy {
     this.cloudService.deleteFile(relativePath).subscribe({
       next: () => {
         this.navigateToFolder(this.currentFolder?.path);
+        this.refreshStorageQuota();
         this.toast.success(
           'File deleted',
           `"${this.getNameFromPath(filePath)}" removed.`,
@@ -2432,6 +2492,7 @@ export class CloudComponent implements OnInit, OnDestroy {
   reloadCurrentFolder() {
     if (this.currentFolder) {
       this.navigateToFolder(this.currentFolder.path);
+      this.refreshStorageQuota();
     } else {
       this.loadRootFolder();
     }

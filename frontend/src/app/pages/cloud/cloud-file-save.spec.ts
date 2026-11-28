@@ -232,6 +232,25 @@ describe('Cloud editor save HTTP contract', () => {
     expect(component.showFileEditor).toBeTrue();
   });
 
+  it('recognizes legacy shared quota errors and keeps the editor open', async () => {
+    shared();
+    existing('notes.txt');
+    const save = component.saveFile();
+    request('/shares/share-1/edit', 'PUT').flush(
+      'Edit rejected: storage limit of 10 MB would be exceeded',
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await save;
+
+    expect(toast.error).toHaveBeenCalledOnceWith(
+      'Storage limit reached',
+      'Choose a smaller file or ask the share owner to free up storage.',
+    );
+    expect(component.showFileEditor).toBeTrue();
+    expect(component.fileContent).toBe('edited content');
+    expect(reloadShare).not.toHaveBeenCalled();
+  });
+
   it('does not send a save request for a blank filename', async () => {
     component.newFileName = '  ';
     await component.saveFile();
