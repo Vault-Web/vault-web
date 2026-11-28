@@ -1023,18 +1023,21 @@ describe('CloudComponent File Checksum', () => {
   });
 
   describe('Clipboard Copy functionality', () => {
-    let originalClipboard: any;
+    let originalClipboard: PropertyDescriptor | undefined;
 
     beforeEach(() => {
-      originalClipboard = navigator.clipboard;
+      originalClipboard = Object.getOwnPropertyDescriptor(
+        navigator,
+        'clipboard',
+      );
     });
 
     afterEach(() => {
-      Object.defineProperty(navigator, 'clipboard', {
-        value: originalClipboard,
-        configurable: true,
-        writable: true,
-      });
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      } else {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
     });
 
     it('should copy checksum to clipboard and set success toast notification on success', fakeAsync(() => {
