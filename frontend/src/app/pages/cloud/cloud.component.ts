@@ -33,6 +33,7 @@ import { FileChecksumDto } from '../../models/dtos/FileChecksumDto';
 import { CloudService } from '../../services/cloud.service';
 import {
   Observable,
+  Subscription,
   EMPTY,
   catchError,
   exhaustMap,
@@ -42,6 +43,7 @@ import {
   map,
   mergeMap,
   of,
+  take,
   takeWhile,
   tap,
   throwError,
@@ -196,6 +198,8 @@ export class CloudComponent implements OnInit, OnDestroy {
   sort: CloudSort = 'name,asc';
   entries: CloudEntry[] = [];
   downloadingPaths = new Set<string>();
+  private readonly openingFilePaths = new Set<string>();
+  private pendingEdit?: Subscription;
 
   searchQuery = '';
   searchActive = false;
@@ -533,6 +537,7 @@ export class CloudComponent implements OnInit, OnDestroy {
   }
 
   loadRootFolder() {
+    this.cancelFileEdit();
     this.selectedEntries = [];
     this.searchActive = false;
     this.searchQuery = '';
@@ -619,6 +624,9 @@ export class CloudComponent implements OnInit, OnDestroy {
 
   /** Single dispatch for a row click, routing to own storage or a share. */
   onEntryOpen(entry: CloudEntry): void {
+    if (entry.kind === 'file' && this.isOpeningFile(entry.path)) {
+      return;
+    }
     if (entry.path === this.SHARED_ROOT_TOKEN) {
       this.enterSharedRoot();
       return;
@@ -643,6 +651,7 @@ export class CloudComponent implements OnInit, OnDestroy {
   }
 
   enterSharedRoot(): void {
+    this.cancelFileEdit();
     this.selectedEntries = [];
     this.inSharedRoot = true;
     this.shareCtx = null;
@@ -675,6 +684,8 @@ export class CloudComponent implements OnInit, OnDestroy {
   }
 
   private openShareEntry(entry: CloudEntry): void {
+    // Do not switch the backing share while an editor is bound to it.
+    if (this.showFileEditor) return;
     const id = entry.path.slice(this.SHARE_ENTRY_PREFIX.length);
     const share = this.receivedShares.find((s) => s.id === id);
     if (!share) {
@@ -682,6 +693,7 @@ export class CloudComponent implements OnInit, OnDestroy {
     }
     this.shareCtx = { share, sub: '' };
     if (share.resourceType === 'FOLDER') {
+      this.inSharedRoot = false;
       this.loadShareContent('');
     } else {
       // A shared single file: open it directly like any file.
@@ -700,6 +712,7 @@ export class CloudComponent implements OnInit, OnDestroy {
     if (!this.shareCtx) {
       return;
     }
+    this.cancelFileEdit();
     this.shareCtx = { share: this.shareCtx.share, sub };
     this.loading = true;
     this.error = undefined;
@@ -737,6 +750,7 @@ export class CloudComponent implements OnInit, OnDestroy {
       this.editFile(this.toFileRef(entry.path, entry.name));
       return;
     }
+    this.cancelFileEdit();
     // Everything else can only be opened by fetching it, which is a download.
     if (!this.canDownloadHere) {
       this.toast.info(
@@ -745,7 +759,7 @@ export class CloudComponent implements OnInit, OnDestroy {
       );
       return;
     }
-    this.downloadFileByPath(entry.path, entry.name);
+    this.downloadFile(this.toFileRef(entry.path, entry.name), true);
   }
 
   /** Leaves the shared area and returns to the user's own root. */
@@ -949,6 +963,7 @@ export class CloudComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.cancelFileEdit();
     // Invalidate in-flight callbacks and drop any pending poll timer.
     this.scanRunId++;
     this.stopScanPolling();
@@ -1118,6 +1133,7 @@ export class CloudComponent implements OnInit, OnDestroy {
   }
 
   navigateToFolder(folderPath?: string) {
+    this.cancelFileEdit();
     const targetPath = folderPath || this.rootPath;
     const page =
       !this.searchActive && targetPath === this.currentFolder?.path
@@ -1249,6 +1265,7 @@ export class CloudComponent implements OnInit, OnDestroy {
   }
 
   createNewFile() {
+    this.cancelFileEdit();
     this.editingFile = null;
     this.newFileName = '';
     this.fileContent = '';
@@ -1285,61 +1302,66 @@ export class CloudComponent implements OnInit, OnDestroy {
   }
 
   onEditAction(path: string, name: string) {
-    const file = this.toFileRef(path, name);
-    if (this.isTextEditable(name)) {
-      this.editFile(file);
-      return;
-    }
-    this.openRenameFileDialog(file);
+    this.editFile(this.toFileRef(path, name));
   }
 
   editFile(file: FileDto) {
     if (!this.isTextEditable(file.name)) {
+      this.cancelFileEdit();
       this.openRenameFileDialog(file);
       return;
     }
 
-    this.editingFile = file;
-    this.newFileName = file.name;
-    this.originalFileName = file.name;
-
-    const onContent = (content: string) => {
-      this.originalFileName = file.name;
-      this.originalFileContent = content;
-      this.fileContent = content;
-      this.saveStatus = 'saved';
-      this.editorMode = 'edit';
-      this.updatePreview();
-      this.updateOutline();
-      this.showFileEditor = true;
-    };
-    const onError = (err: unknown) => {
-      this.editingFile = null;
-      this.toast.error('Could not open file', this.getErrorMessage(err));
-    };
-
-    if (this.shareCtx) {
-      // file.path is relative to the share root in shared mode. Read through the
-      // view endpoint: opening a file is not downloading it, so this works on a
-      // share that grants VIEW only.
-      this.resourceShareService
-        .viewFile(this.shareCtx.share.id, file.path)
-        .subscribe({
-          next: (blob) =>
-            blob
-              .text()
-              .then(onContent)
-              .catch(() => onError(null)),
-          error: onError,
-        });
+    const shareId = this.shareCtx?.share.id;
+    const openingKey = this.fileOpeningKey(file.path, shareId);
+    if (
+      this.openingFilePaths.has(openingKey) ||
+      this.isSavingFile ||
+      this.isEditorDirty
+    )
       return;
-    }
 
-    const relativePath = this.getRelativePath(file.path);
-    this.cloudService.getFileContent(relativePath).subscribe({
-      next: onContent,
-      error: onError,
-    });
+    this.cancelFileEdit();
+    this.openingFilePaths.add(openingKey);
+    // Shared text reads use VIEW permission and a path relative to the share.
+    const content$ = shareId
+      ? this.resourceShareService
+          .viewFile(shareId, file.path)
+          .pipe(mergeMap((blob) => from(blob.text())))
+      : this.cloudService.getFileContent(this.getRelativePath(file.path));
+
+    this.pendingEdit = content$
+      .pipe(
+        take(1),
+        finalize(() => this.openingFilePaths.delete(openingKey)),
+      )
+      .subscribe({
+        next: (content) => {
+          if (
+            this.shareCtx?.share.id !== shareId ||
+            this.isEditorDirty ||
+            this.isSavingFile
+          )
+            return;
+          this.editingFile = file;
+          this.newFileName = file.name;
+          this.originalFileName = file.name;
+          this.fileContent = content;
+          this.originalFileContent = content;
+          this.saveStatus = 'saved';
+          this.editorMode = 'edit';
+          this.updatePreview();
+          this.updateOutline();
+          this.showFileEditor = true;
+        },
+        error: (err) =>
+          this.toast.error('Could not open file', this.getErrorMessage(err)),
+      });
+  }
+
+  private cancelFileEdit(): void {
+    this.pendingEdit?.unsubscribe();
+    this.pendingEdit = undefined;
   }
 
   async saveFile() {
@@ -1755,8 +1777,13 @@ export class CloudComponent implements OnInit, OnDestroy {
     setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
   }
 
-  downloadFile(file: FileDto) {
+  downloadFile(file: FileDto, opening = false) {
     const pathKey = file.path;
+    const openingKey = this.fileOpeningKey(file.path, this.shareCtx?.share.id);
+    if (opening) {
+      if (this.openingFilePaths.has(openingKey)) return;
+      this.openingFilePaths.add(openingKey);
+    }
     this.downloadingPaths.add(pathKey);
     const blob$ = this.shareCtx
       ? this.resourceShareService.downloadFile(
@@ -1768,6 +1795,7 @@ export class CloudComponent implements OnInit, OnDestroy {
       .pipe(
         finalize(() => {
           this.downloadingPaths.delete(pathKey);
+          if (opening) this.openingFilePaths.delete(openingKey);
         }),
       )
       .subscribe({
@@ -1782,6 +1810,20 @@ export class CloudComponent implements OnInit, OnDestroy {
 
   isDownloading(path: string): boolean {
     return this.downloadingPaths.has(path);
+  }
+
+  isOpeningFile(path: string): boolean {
+    const key =
+      this.inSharedRoot && path.startsWith(this.SHARE_ENTRY_PREFIX)
+        ? this.fileOpeningKey('', path.slice(this.SHARE_ENTRY_PREFIX.length))
+        : this.fileOpeningKey(path, this.shareCtx?.share.id);
+    return this.openingFilePaths.has(key);
+  }
+
+  private fileOpeningKey(path: string, shareId?: string): string {
+    return shareId
+      ? `share:${shareId}:${path}`
+      : `own:${this.getRelativePath(path)}`;
   }
 
   private toFileRef(path: string, name: string): FileDto {
@@ -1972,6 +2014,7 @@ export class CloudComponent implements OnInit, OnDestroy {
   }
 
   closeFileEditor() {
+    this.cancelFileEdit();
     this.showFileEditor = false;
     this.confirmDiscardFileEditor = false;
     this.pendingEditorLeave?.(true);
@@ -2534,10 +2577,13 @@ export class CloudComponent implements OnInit, OnDestroy {
   ]);
 
   previewFile(file: FileDto) {
+    const openingKey = this.fileOpeningKey(file.path);
+    if (this.openingFilePaths.has(openingKey)) return;
     const ext = file.name.split('.').pop()?.toLowerCase();
     const textExt = ['txt', 'md', 'json', 'xml', 'log'];
 
     if (ext && this.streamableExt.has(ext)) {
+      this.cancelFileEdit();
       // window.open is called synchronously, inside the click handler's call
       // stack, and only pointed at a real URL once the token arrives. Opening
       // it after the async response instead would land outside the original
@@ -2550,49 +2596,43 @@ export class CloudComponent implements OnInit, OnDestroy {
         );
         return;
       }
+      this.openingFilePaths.add(openingKey);
       const relativePath = this.getRelativePath(file.path);
       this.cloudService
         .createMediaPreview(relativePath, this.renewablePreviewExt.has(ext))
-        .subscribe({
-          next: ({ url, previewId, expiresIn }) => {
+        .pipe(
+          tap(({ url, previewId, expiresIn }) => {
             if (tab.closed) return;
             tab.location.href = url;
             if (previewId) this.keepMediaPreviewOpen(tab, previewId, expiresIn);
-          },
-          error: (err) => {
-            if (ext === 'pdf' && !tab.closed) {
-              // The authenticated Cloud view endpoint remains usable when the
-              // media-token endpoint is unavailable on an older backend.
-              this.cloudService.getFileView(relativePath).subscribe({
-                next: (blob) => {
-                  if (tab.closed) return;
-                  if (blob.type !== 'application/pdf') {
-                    tab.close();
-                    this.toast.error(
-                      'Preview failed',
-                      'The response is not a PDF.',
-                    );
-                    return;
+          }),
+          catchError((err) => {
+            if (tab.closed) return EMPTY;
+            if (ext !== 'pdf') return throwError(() => err);
+            // The authenticated Cloud view endpoint stays usable on older backends.
+            return this.cloudService.getFileView(relativePath).pipe(
+              tap((blob) => {
+                if (tab.closed) return;
+                if (blob.type !== 'application/pdf') {
+                  throw new Error('The response is not a PDF.');
+                }
+                const blobUrl = window.URL.createObjectURL(blob);
+                tab.location.href = blobUrl;
+                const cleanup = window.setInterval(() => {
+                  if (tab.closed) {
+                    window.URL.revokeObjectURL(blobUrl);
+                    window.clearInterval(cleanup);
                   }
-                  const blobUrl = window.URL.createObjectURL(blob);
-                  tab.location.href = blobUrl;
-                  const cleanup = window.setInterval(() => {
-                    if (tab.closed) {
-                      window.URL.revokeObjectURL(blobUrl);
-                      window.clearInterval(cleanup);
-                    }
-                  }, 30_000);
-                },
-                error: (viewError) => {
-                  tab.close();
-                  this.toast.error(
-                    'Preview failed',
-                    this.getErrorMessage(viewError),
-                  );
-                },
-              });
-              return;
-            }
+                }, 30_000);
+              }),
+            );
+          }),
+          take(1),
+          finalize(() => this.openingFilePaths.delete(openingKey)),
+        )
+        .subscribe({
+          error: (err) => {
+            if (tab.closed) return;
             tab.close();
             this.toast.error('Preview failed', this.getErrorMessage(err));
           },
@@ -2600,7 +2640,8 @@ export class CloudComponent implements OnInit, OnDestroy {
     } else if (ext && textExt.includes(ext)) {
       this.editFile(file);
     } else {
-      this.downloadFile(file);
+      this.cancelFileEdit();
+      this.downloadFile(file, true);
     }
   }
 

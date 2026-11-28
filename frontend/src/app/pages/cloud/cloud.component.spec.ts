@@ -2,6 +2,7 @@ import {
   ComponentFixture,
   TestBed,
   fakeAsync,
+  flushMicrotasks,
   tick,
 } from '@angular/core/testing';
 import { HttpClientTestingModule } from '@angular/common/http/testing';
@@ -15,8 +16,11 @@ import { CloudService } from '../../services/cloud.service';
 import { ScanJobDto } from '../../models/dtos/ScanJobDto';
 import { SecureSendLinkDto } from '../../models/dtos/SecureSendLinkDto';
 import { FolderDto } from '../../models/dtos/FolderDto';
+import { FileDto } from '../../models/dtos/FileDto';
 import { PageResponseDto } from '../../models/dtos/PageResponseDto';
 import { FolderContentItemDto } from '../../models/dtos/FolderContentItemDto';
+import { ResourceShareDto } from '../../models/dtos/ResourceShareDto';
+import { ResourceShareService } from '../../services/resource-share.service';
 
 describe('CloudComponent folder pagination', () => {
   let component: CloudComponent;
@@ -446,22 +450,35 @@ describe('CloudComponent PDF preview', () => {
 
   it('opens an authenticated PDF blob when media-token creation fails', fakeAsync(() => {
     const blob = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
-    cloudMock.createMediaPreview.and.returnValue(
-      throwError(() => new Error('Media backend unavailable')),
-    );
-    cloudMock.getFileView.and.returnValue(of(blob));
+    const mediaPreview = new Subject<never>();
+    const fallback = new Subject<Blob>();
+    cloudMock.createMediaPreview.and.returnValue(mediaPreview);
+    cloudMock.getFileView.and.returnValue(fallback);
     spyOn(URL, 'createObjectURL').and.returnValue('blob:pdf-preview');
     spyOn(URL, 'revokeObjectURL');
 
-    component.previewFile({
+    const file = {
       name: 'doc.pdf',
       path: '/root/doc.pdf',
       size: 8,
       mimeType: 'application/pdf',
-    });
+    };
+    component.previewFile(file);
+    expect(window.open).toHaveBeenCalledOnceWith('', '_blank');
+    expect(component.isOpeningFile(file.path)).toBeTrue();
+    component.previewFile(file);
+    expect(window.open).toHaveBeenCalledTimes(1);
 
-    expect(cloudMock.createMediaPreview).toHaveBeenCalledWith('doc.pdf', true);
-    expect(cloudMock.getFileView).toHaveBeenCalledWith('doc.pdf');
+    mediaPreview.error(new Error('Media backend unavailable'));
+    expect(cloudMock.createMediaPreview).toHaveBeenCalledOnceWith(
+      'doc.pdf',
+      true,
+    );
+    expect(cloudMock.getFileView).toHaveBeenCalledOnceWith('doc.pdf');
+    expect(component.isOpeningFile(file.path)).toBeTrue();
+    fallback.next(blob);
+
+    expect(component.isOpeningFile(file.path)).toBeFalse();
     expect(tab.location.href).toBe('blob:pdf-preview');
     expect(toastMock.error).not.toHaveBeenCalled();
     Object.defineProperty(tab, 'closed', { value: true });
@@ -485,6 +502,7 @@ describe('CloudComponent PDF preview', () => {
     });
 
     expect(tab.close).toHaveBeenCalled();
+    expect(component.isOpeningFile('/root/doc.pdf')).toBeFalse();
     expect(toastMock.error).toHaveBeenCalledWith(
       'Preview failed',
       'Cloud view unavailable',
@@ -516,6 +534,161 @@ describe('CloudComponent PDF preview', () => {
     tick(2_000);
     expect(cloudMock.renewMediaPreview).toHaveBeenCalledTimes(4);
   }));
+});
+
+describe('CloudComponent file opening', () => {
+  let component: CloudComponent;
+  let cloud: jasmine.SpyObj<CloudService>;
+  let shares: jasmine.SpyObj<ResourceShareService>;
+  let toast: jasmine.SpyObj<UiToastService>;
+
+  const file = (name: string): FileDto => ({
+    name,
+    path: '/root/' + name,
+    size: 0,
+    mimeType: 'text/plain',
+  });
+  const share: ResourceShareDto = {
+    id: 'share-1',
+    ownerUsername: 'owner',
+    recipientUsername: 'recipient',
+    displayName: 'notes.txt',
+    relativePath: 'notes.txt',
+    resourceType: 'FILE',
+    permissions: ['VIEW'],
+    createdAt: '2026-01-01T00:00:00Z',
+    revoked: false,
+  };
+
+  beforeEach(() => {
+    cloud = jasmine.createSpyObj<CloudService>('CloudService', [
+      'getFileContent',
+    ]);
+    shares = jasmine.createSpyObj<ResourceShareService>(
+      'ResourceShareService',
+      ['listReceived', 'listContent', 'viewFile', 'downloadFile'],
+    );
+    toast = jasmine.createSpyObj<UiToastService>('UiToastService', ['error']);
+    component = new CloudComponent(
+      cloud,
+      {} as never,
+      toast,
+      {} as never,
+      {} as never,
+      shares,
+      {} as never,
+    );
+    component.rootPath = '/root';
+  });
+
+  it('clears a superseded open without replacing the newer editor', () => {
+    const first = new Subject<string>();
+    const second = new Subject<string>();
+    cloud.getFileContent.and.returnValues(first, second);
+
+    component.editFile(file('first.txt'));
+    expect(component.isOpeningFile('/root/first.txt')).toBeTrue();
+    expect(component.editingFile).toBeNull();
+    component.editFile(file('second.txt'));
+    expect(component.isOpeningFile('/root/first.txt')).toBeFalse();
+    expect(component.isOpeningFile('/root/second.txt')).toBeTrue();
+
+    second.next('second content');
+    first.next('obsolete first content');
+    expect(component.isOpeningFile('/root/second.txt')).toBeFalse();
+    expect(component.showFileEditor).toBeTrue();
+    expect(component.editingFile?.name).toBe('second.txt');
+    expect(component.fileContent).toBe('second content');
+  });
+
+  it('keeps an existing editor intact when another file fails to open', () => {
+    const failed = new Subject<string>();
+    cloud.getFileContent.and.returnValues(of('original content'), failed);
+    component.editFile(file('original.txt'));
+    component.editFile(file('unavailable.txt'));
+    failed.error(new Error('Offline'));
+
+    expect(component.isOpeningFile('/root/unavailable.txt')).toBeFalse();
+    expect(component.editingFile?.name).toBe('original.txt');
+    expect(component.fileContent).toBe('original content');
+    expect(toast.error).toHaveBeenCalledOnceWith(
+      'Could not open file',
+      'Offline',
+    );
+  });
+
+  it('stays busy on the shared row until a view-only text blob is decoded', fakeAsync(() => {
+    const blob = new Blob();
+    let completeText!: (value: string) => void;
+    spyOn(blob, 'text').and.returnValue(
+      new Promise((resolve) => {
+        completeText = resolve;
+      }),
+    );
+    shares.listReceived.and.returnValue(
+      of([share, { ...share, id: 'other-share' }]),
+    );
+    shares.viewFile.and.returnValue(of(blob));
+    component.enterSharedRoot();
+    const entry = component.entries[0];
+    component.onEntryOpen(entry);
+    component.onEntryOpen(entry);
+
+    expect(shares.viewFile).toHaveBeenCalledOnceWith('share-1', '');
+    expect(shares.downloadFile).not.toHaveBeenCalled();
+    expect(component.isOpeningFile(entry.path)).toBeTrue();
+    expect(component.showFileEditor).toBeFalse();
+    completeText('shared content');
+    flushMicrotasks();
+
+    expect(component.isOpeningFile(entry.path)).toBeFalse();
+    expect(component.showFileEditor).toBeTrue();
+    expect(component.fileContent).toBe('shared content');
+
+    component.onEntryOpen(component.entries[1]);
+    expect(component.shareCtx?.share.id).toBe('share-1');
+    expect(shares.viewFile).toHaveBeenCalledTimes(1);
+  }));
+
+  it('tracks a shared folder file opened through its permitted download', () => {
+    const response = new Subject<Blob>();
+    shares.listReceived.and.returnValue(
+      of([
+        {
+          ...share,
+          resourceType: 'FOLDER',
+          permissions: ['VIEW', 'DOWNLOAD'],
+        },
+      ]),
+    );
+    shares.listContent.and.returnValue(
+      of([
+        {
+          name: 'manual.pdf',
+          path: 'manual.pdf',
+          directory: false,
+          size: 1,
+          mimeType: 'application/pdf',
+          lastModifiedAt: 0,
+        },
+      ]),
+    );
+    shares.downloadFile.and.returnValue(response);
+    component.enterSharedRoot();
+    component.onEntryOpen(component.entries[0]);
+    const entry = component.entries[0];
+    component.onEntryOpen(entry);
+    component.onEntryOpen(entry);
+
+    expect(shares.downloadFile).toHaveBeenCalledOnceWith(
+      'share-1',
+      'manual.pdf',
+    );
+    expect(component.isOpeningFile(entry.path)).toBeTrue();
+    response.error(new Error('Offline'));
+    expect(component.isOpeningFile(entry.path)).toBeFalse();
+    expect(toast.error).toHaveBeenCalledOnceWith('Download failed', 'Offline');
+  });
 });
 
 describe('CloudComponent Unsaved Changes Flow', () => {

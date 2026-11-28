@@ -212,6 +212,7 @@
         </tr>
       </ng-template>
       <ng-template pTemplate="body" let-entry>
+        @let opening = entry.kind === "file" && isOpeningFile(entry.path);
         <tr
           class="cloud-row"
           [class.drag-over]="
@@ -235,7 +236,9 @@
               <button
                 type="button"
                 class="cloud-entry-btn"
-                [draggable]="!sharedMode"
+                [attr.aria-busy]="opening || null"
+                [disabled]="opening"
+                [draggable]="!sharedMode && !opening"
                 (dragstart)="
                   !sharedMode &&
                     onDragStart($event, entry.path, entry.kind === 'folder')
@@ -250,7 +253,9 @@
                   <i
                     class="pi"
                     [class.pi-folder]="entry.kind === 'folder'"
-                    [class.pi-file]="entry.kind === 'file'"
+                    [class.pi-file]="entry.kind === 'file' && !opening"
+                    [class.pi-spin]="opening"
+                    [class.pi-spinner]="opening"
                   ></i>
                 </span>
                 <span class="cloud-entry-name">{{ entry.name }}</span>
@@ -392,6 +397,8 @@
                 *ngIf="!sharedMode || canWriteHere"
                 icon="pi pi-pencil"
                 styleClass="p-button-rounded p-button-text p-button-sm cloud-icon-btn"
+                [loading]="opening"
+                [disabled]="opening"
                 (click)="
                   entry.kind === 'folder'
                     ? openRenameFolderDialog(entry.path, entry.name)
