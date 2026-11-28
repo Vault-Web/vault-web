@@ -20,6 +20,8 @@ type PreviewKind = 'image' | 'text' | 'pdf';
 
 /** How long a download's object URL is kept alive after the click. */
 const OBJECT_URL_LIFETIME_MS = 60_000;
+const PREVIEW_LOAD_ERROR =
+  'The preview could not be loaded. You can download the file instead.';
 
 /** Kept in step with what the cloud view previews and opens in its editor. */
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'bmp'];
@@ -285,11 +287,16 @@ export class ShareComponent implements OnInit, OnDestroy {
             this.closePreview();
             this.handleBrowseError(error);
           } else {
-            this.previewError =
-              'The preview could not be loaded. You can download the file instead.';
+            this.previewError = PREVIEW_LOAD_ERROR;
           }
         },
       });
+  }
+
+  onPreviewImageError(imageUrl: string): void {
+    if (imageUrl !== this.previewObjectUrl) return;
+    this.releasePreviewUrl();
+    this.previewError = PREVIEW_LOAD_ERROR;
   }
 
   closePreview(): void {

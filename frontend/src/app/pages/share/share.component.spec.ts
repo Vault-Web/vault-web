@@ -330,6 +330,63 @@ describe('ShareComponent', () => {
     expect(component.previewError).toContain('download');
   });
 
+  it('announces an undecodable shared image and keeps its download available', async () => {
+    const photo = { ...entries[1], name: 'photo.png', path: 'photo.png' };
+    shareServiceSpy.describe.and.returnValue(
+      of({ ...folderShare, passwordProtected: true }),
+    );
+    shareServiceSpy.content.and.returnValue(of([photo]));
+    shareServiceSpy.view.and.returnValue(
+      of(new Blob(['bad image'], { type: 'image/png' })),
+    );
+    shareServiceSpy.download.and.returnValue(
+      throwError(() => ({ status: 500 })),
+    );
+    const revoke = spyOn(URL, 'revokeObjectURL').and.callThrough();
+    createComponent();
+    fixture.detectChanges();
+    component.password = 'right';
+    component.unlockFolder();
+    component.onEntryOpen(photo);
+    fixture.detectChanges();
+
+    const earlierImage = document.querySelector<HTMLImageElement>(
+      '.share-preview-image',
+    )!;
+    component.onEntryOpen(photo);
+    fixture.detectChanges();
+    const image = document.querySelector<HTMLImageElement>(
+      '.share-preview-image',
+    )!;
+    expect(image).not.toBe(earlierImage);
+    earlierImage.dispatchEvent(new Event('error'));
+    expect(component.previewError).toBe('');
+
+    const url = image.src;
+    await new Promise<void>((resolve) =>
+      image.addEventListener('error', () => resolve(), { once: true }),
+    );
+    fixture.detectChanges();
+
+    expect(revoke).toHaveBeenCalledWith(url);
+    expect(document.querySelector('.share-preview-image')).toBeNull();
+    expect(
+      document.querySelector('[role="dialog"] [role="alert"]')?.textContent,
+    ).toContain('You can download the file instead.');
+    const buttons = document.querySelectorAll<HTMLButtonElement>(
+      '[role="dialog"] button',
+    );
+    const download = Array.from(buttons).find(
+      (button) => button.textContent?.trim() === 'Download',
+    );
+    download?.click();
+    expect(shareServiceSpy.download).toHaveBeenCalledWith(
+      'tok',
+      'right',
+      photo.path,
+    );
+  });
+
   it('cancels a pending preview when the dialog closes', () => {
     const response = new Subject<Blob>();
     shareServiceSpy.describe.and.returnValue(of(fileShare));
