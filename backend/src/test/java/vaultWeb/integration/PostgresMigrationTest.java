@@ -48,6 +48,7 @@ class PostgresMigrationTest {
     try (var context = start(false)) {
       assertTrue(context.isRunning());
       assertMigrationInstalled();
+      assertPersonalAccessTokenAuditEventsAllowed();
     }
   }
 
@@ -57,6 +58,8 @@ class PostgresMigrationTest {
         var statement = connection.createStatement()) {
       ScriptUtils.executeSqlScript(
           connection, new ClassPathResource("db/migration/V1__baseline_schema.sql"));
+      statement.executeUpdate(
+          "INSERT INTO security_event (event_type, status) VALUES ('LOGIN', 'SUCCESS')");
       statement.executeUpdate("INSERT INTO vault_user (id, username) VALUES (1, 'fixture')");
       statement.executeUpdate(
           "INSERT INTO chat_message (id, sender_id, e2ee_payload) VALUES (1, 1, 'fixture-payload')");
@@ -71,6 +74,12 @@ class PostgresMigrationTest {
       assertFalse(rows.getBoolean("deleted"));
       assertFalse(rows.wasNull());
       assertEquals("fixture-payload", rows.getString("e2ee_payload"));
+      try (var auditRows =
+          statement.executeQuery("SELECT event_type FROM security_event ORDER BY id")) {
+        assertTrue(auditRows.next());
+        assertEquals("LOGIN", auditRows.getString(1));
+      }
+      assertPersonalAccessTokenAuditEventsAllowed();
       assertMigrationInstalled();
     }
   }
@@ -96,9 +105,24 @@ class PostgresMigrationTest {
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
-                "SELECT count(*) FROM flyway_schema_history WHERE version IN ('2', '3') AND success")) {
+                "SELECT count(*) FROM flyway_schema_history WHERE version IN ('2', '3', '4') AND success")) {
       assertTrue(rows.next());
-      assertEquals(2, rows.getInt(1));
+      assertEquals(3, rows.getInt(1));
+    }
+  }
+
+  private void assertPersonalAccessTokenAuditEventsAllowed() throws SQLException {
+    try (var connection = openSchema();
+        var statement = connection.createStatement()) {
+      assertEquals(
+          3,
+          statement.executeUpdate(
+              """
+              INSERT INTO security_event (event_type, status) VALUES
+                ('PAT_CREATED', 'FAILURE'),
+                ('PAT_REVOKED', 'SUCCESS'),
+                ('PAT_REVOKED_ALL', 'SUCCESS')
+              """));
     }
   }
 

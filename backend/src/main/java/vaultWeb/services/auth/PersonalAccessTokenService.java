@@ -18,6 +18,7 @@ import vaultWeb.dtos.pat.CreatePersonalAccessTokenRequest;
 import vaultWeb.dtos.pat.CreatedPersonalAccessTokenDto;
 import vaultWeb.dtos.pat.PatScopeDto;
 import vaultWeb.dtos.pat.PersonalAccessTokenDto;
+import vaultWeb.exceptions.IncorrectCurrentPasswordException;
 import vaultWeb.exceptions.UnauthorizedException;
 import vaultWeb.exceptions.notfound.PersonalAccessTokenNotFoundException;
 import vaultWeb.models.PersonalAccessToken;
@@ -95,7 +96,7 @@ public class PersonalAccessTokenService {
             .orElseThrow(() -> new UnauthorizedException("No authenticated user found"));
     if (request.getCurrentPassword() == null
         || !passwordEncoder.matches(request.getCurrentPassword(), owner.getPassword())) {
-      throw new UnauthorizedException("Current password is incorrect");
+      throw new IncorrectCurrentPasswordException();
     }
 
     String name = request.getName() == null ? "" : request.getName().strip();

@@ -41,102 +41,133 @@
       </ng-template>
       <div class="logo-static-text md:hidden">Vault-Web</div>
 
-      <!-- Desktop Links and Theme Toggle -->
-      <div class="hidden md:flex space-x-6 items-center">
-        <a
-          routerLink="/projects"
-          class="navbar-link"
-          routerLinkActive="is-active"
-          >Projects</a
-        >
-        <a
-          routerLink="/"
-          class="navbar-link"
-          routerLinkActive="is-active"
-          [routerLinkActiveOptions]="{ exact: true }"
-          >Home</a
-        >
-        <a
-          routerLink="/dashboard"
-          class="navbar-link"
-          routerLinkActive="is-active"
-          >Dashboard</a
-        >
-        <a routerLink="/cloud" class="navbar-link" routerLinkActive="is-active"
-          >Cloud</a
-        >
-        <a
-          routerLink="/passwords"
-          class="navbar-link"
-          routerLinkActive="is-active"
-          >Password Manager</a
-        >
-        <a
-          routerLink="/security-activity"
-          class="navbar-link"
-          routerLinkActive="is-active"
-          >Security Activity</a
-        >
-        <a
-          routerLink="/access-tokens"
-          class="navbar-link"
-          routerLinkActive="is-active"
-          >Access Tokens</a
-        >
+      <div class="flex items-center gap-3 md:gap-4">
+        <!-- Desktop Links and Theme Toggle -->
+        <div class="hidden md:flex space-x-6 items-center">
+          <a
+            routerLink="/projects"
+            class="navbar-link"
+            routerLinkActive="is-active"
+            >Projects</a
+          >
+          <a
+            routerLink="/"
+            class="navbar-link"
+            routerLinkActive="is-active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            >Home</a
+          >
+          <a
+            routerLink="/cloud"
+            class="navbar-link"
+            routerLinkActive="is-active"
+            >Cloud</a
+          >
+          <a
+            routerLink="/passwords"
+            class="navbar-link"
+            routerLinkActive="is-active"
+            >Password Manager</a
+          >
+          <a
+            routerLink="/security-activity"
+            class="navbar-link"
+            routerLinkActive="is-active"
+            >Security Activity</a
+          >
 
-        <!-- Theme Toggle Button -->
-        <button
-          (click)="toggleTheme()"
-          class="theme-toggle-btn ml-2"
-          [title]="isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'"
-        >
-          <i *ngIf="isDarkTheme" class="pi pi-sun"></i>
-          <i *ngIf="!isDarkTheme" class="pi pi-moon"></i>
-        </button>
+          <!-- Theme Toggle Button -->
+          <button
+            (click)="toggleTheme()"
+            class="theme-toggle-btn ml-2"
+            [title]="
+              isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'
+            "
+          >
+            <i *ngIf="isDarkTheme" class="pi pi-sun"></i>
+            <i *ngIf="!isDarkTheme" class="pi pi-moon"></i>
+          </button>
 
-        <!-- User Avatar -->
-        <div class="navbar-avatar-wrapper">
-          <img
-            *ngIf="profilePictureUrl; else initialAvatar"
-            [src]="profilePictureUrl"
-            alt="Your profile picture"
-            class="navbar-avatar-img"
-          />
-          <ng-template #initialAvatar>
-            <div
-              class="navbar-avatar-initial"
-              [title]="'Logged in as ' + (authService.getUsername() || '')"
-            >
-              {{ usernameInitial }}
-            </div>
-          </ng-template>
+          <button type="button" class="logout-btn" (click)="logout()">
+            Logout
+          </button>
         </div>
 
-        <button type="button" class="logout-btn" (click)="logout()">
-          Logout
-        </button>
-      </div>
+        <!-- Mobile Hamburger and Theme Toggle -->
+        <div class="md:hidden flex items-center space-x-3">
+          <!-- Mobile Theme Toggle -->
+          <button
+            (click)="toggleTheme()"
+            class="theme-toggle-btn"
+            [title]="
+              isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'
+            "
+          >
+            <i *ngIf="isDarkTheme" class="pi pi-sun"></i>
+            <i *ngIf="!isDarkTheme" class="pi pi-moon"></i>
+          </button>
 
-      <!-- Mobile Hamburger and Theme Toggle -->
-      <div class="md:hidden flex items-center space-x-3">
-        <!-- Mobile Theme Toggle -->
-        <button
-          (click)="toggleTheme()"
-          class="theme-toggle-btn"
-          [title]="isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'"
-        >
-          <i *ngIf="isDarkTheme" class="pi pi-sun"></i>
-          <i *ngIf="!isDarkTheme" class="pi pi-moon"></i>
-        </button>
+          <!-- Hamburger Menu -->
+          <button
+            (click)="toggleMobileMenu($event)"
+            class="mobile-menu-toggle navbar-text-secondary focus:outline-none"
+          >
+            <i *ngIf="!isMobileMenuOpen" class="pi pi-bars"></i>
+            <i *ngIf="isMobileMenuOpen" class="pi pi-times"></i>
+          </button>
+        </div>
 
-        <!-- Hamburger Menu -->
-        <button
-          (click)="toggleMobileMenu()"
-          class="mobile-menu-toggle navbar-text-secondary focus:outline-none"
+        <div
+          class="profile-dropdown"
+          (keydown.escape)="closeProfileMenu($event, profileButton)"
         >
-          <i *ngIf="!isMobileMenuOpen" class="pi pi-bars"></i>
-          <i *ngIf="isMobileMenuOpen" class="pi pi-times"></i>
-        </button>
+          <button
+            type="button"
+            class="navbar-avatar-wrapper"
+            #profileButton
+            aria-label="Profile"
+            aria-controls="navbar-profile-links"
+            [attr.aria-expanded]="isProfileMenuOpen"
+            (click)="toggleProfileMenu($event)"
+          >
+            <img
+              *ngIf="profilePictureUrl; else initialAvatar"
+              [src]="profilePictureUrl"
+              alt=""
+              class="navbar-avatar-img"
+            />
+            <ng-template #initialAvatar>
+              <span class="navbar-avatar-initial" aria-hidden="true">{{
+                usernameInitial
+              }}</span>
+            </ng-template>
+          </button>
+          <div
+            id="navbar-profile-links"
+            class="logo-dropdown-menu profile-links"
+            [hidden]="!isProfileMenuOpen"
+            (click)="$event.stopPropagation()"
+          >
+            <a
+              routerLink="/dashboard"
+              class="logo-dropdown-link"
+              routerLinkActive="is-active"
+              ariaCurrentWhenActive="page"
+              (click)="closeProfileMenu()"
+            >
+              <i class="pi pi-th-large" aria-hidden="true"></i> Dashboard
+            </a>
+            <a
+              routerLink="/access-tokens"
+              class="logo-dropdown-link"
+              routerLinkActive="is-active"
+              ariaCurrentWhenActive="page"
+              (click)="closeProfileMenu()"
+            >
+              <i class="pi pi-key" aria-hidden="true"></i> Access Tokens
+            </a>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -159,13 +190,6 @@
       >Home</a
     >
     <a
-      routerLink="/dashboard"
-      (click)="closeMobileMenu()"
-      class="mobile-link block py-2"
-      routerLinkActive="is-active"
-      >Dashboard</a
-    >
-    <a
       routerLink="/cloud"
       (click)="closeMobileMenu()"
       class="mobile-link block py-2"
@@ -186,13 +210,6 @@
       routerLinkActive="is-active"
       >Security Activity</a
     >
-    <a
-      routerLink="/access-tokens"
-      (click)="closeMobileMenu()"
-      class="mobile-link block py-2"
-      routerLinkActive="is-active"
-      >Access Tokens</a
-    >
 
     <div *ngIf="hasExternalLinks" class="mobile-external-links">
       <p class="mobile-external-title">External Links</p>
@@ -206,24 +223,8 @@
       </a>
     </div>
 
-    <!-- Mobile avatar + logout -->
-    <div class="mobile-avatar-logout">
-      <div class="navbar-avatar-wrapper">
-        <img
-          *ngIf="profilePictureUrl; else mobileInitialAvatar"
-          [src]="profilePictureUrl"
-          alt="Your profile picture"
-          class="navbar-avatar-img"
-        />
-        <ng-template #mobileInitialAvatar>
-          <div class="navbar-avatar-initial">
-            {{ usernameInitial }}
-          </div>
-        </ng-template>
-      </div>
-      <button type="button" class="mobile-logout" (click)="logout()">
-        Logout
-      </button>
-    </div>
+    <button type="button" class="mobile-logout" (click)="logout()">
+      Logout
+    </button>
   </div>
 </nav>

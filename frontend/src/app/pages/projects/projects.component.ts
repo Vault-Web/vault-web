@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { Observable, Subject, takeUntil } from 'rxjs';
 import {
   Project,
@@ -8,8 +9,10 @@ import {
   ProjectRole,
   ProjectService,
 } from '../../services/project.service';
-import { CloudService } from '../../services/cloud.service';
-import { ResourceShareService } from '../../services/resource-share.service';
+import {
+  CloudResourceLocation,
+  usesCloudPreviewTab,
+} from '../cloud/cloud.component';
 import { GroupService } from '../../services/group.service';
 import { GroupDto } from '../../models/dtos/GroupDto';
 import { PrivateChatDialogComponent } from '../private-chat-dialog/private-chat-dialog.component';
@@ -25,14 +28,20 @@ import { AuthService } from '../../services/auth.service';
 export class ProjectsComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private readonly service = inject(ProjectService);
-  private readonly cloud = inject(CloudService);
-  private readonly shares = inject(ResourceShareService);
+  private readonly router = inject(Router);
   private readonly groups = inject(GroupService);
   private readonly destroy$ = new Subject<void>();
   private generation = 0;
   projects: Project[] = [];
   selected: Project | null = null;
   loading = false;
+  loadingList = false;
+  listError = '';
+  creating = false;
+  editing = false;
+  groupOptions: GroupDto[] | null = null;
+  loadingGroups = false;
+  groupError = false;
   busy = false;
   error = '';
   name = '';
@@ -45,7 +54,6 @@ export class ProjectsComponent implements OnInit, OnDestroy {
   folder = false;
   confirmingDelete = false;
   discussion: GroupDto | null = null;
-  resourceMessage = '';
 
   ngOnInit() {
     this.load();
@@ -63,19 +71,19 @@ export class ProjectsComponent implements OnInit, OnDestroy {
   }
 
   load() {
-    this.loading = true;
-    this.error = '';
+    this.loadingList = true;
+    this.listError = '';
     this.service
       .list()
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (list) => {
           this.projects = list;
-          this.loading = false;
+          this.loadingList = false;
         },
         error: () => {
-          this.loading = false;
-          this.error = 'Projects could not be loaded. Please retry.';
+          this.loadingList = false;
+          this.listError = 'Projects could not be loaded. Please retry.';
         },
       });
   }
@@ -86,7 +94,12 @@ export class ProjectsComponent implements OnInit, OnDestroy {
     this.error = '';
     this.confirmingDelete = false;
     this.discussion = null;
-    this.resourceMessage = '';
+    this.creating = false;
+    this.editing = false;
+    this.path = '';
+    this.folder = false;
+    this.memberName = '';
+    this.memberRole = 'MEMBER';
     this.service
       .get(id)
       .pipe(takeUntil(this.destroy$))
@@ -108,7 +121,14 @@ export class ProjectsComponent implements OnInit, OnDestroy {
       });
   }
   newProject() {
+    this.closeDetails();
+    this.creating = true;
+    this.loadGroups();
+  }
+  closeDetails() {
     this.generation++;
+    this.creating = false;
+    this.editing = false;
     this.loading = false;
     this.selected = null;
     this.name = '';
@@ -118,6 +138,46 @@ export class ProjectsComponent implements OnInit, OnDestroy {
     this.error = '';
     this.discussion = null;
     this.confirmingDelete = false;
+  }
+  get hasCurrentGroup() {
+    return this.groupOptions?.some(
+      ({ id }) => id === this.selected?.discussionGroupId,
+    );
+  }
+  cancelEdit() {
+    if (!this.selected) {
+      this.closeDetails();
+      return;
+    }
+    const { name, description, discussionGroupId } = this.selected;
+    this.name = name;
+    this.description = description;
+    this.discussionId = discussionGroupId;
+    this.clearDiscussion = false;
+    this.editing = false;
+    this.error = '';
+  }
+  editProject() {
+    this.editing = true;
+    this.loadGroups();
+  }
+  loadGroups() {
+    if (this.loadingGroups) return;
+    this.loadingGroups = true;
+    this.groupError = false;
+    this.groups
+      .getUserGroups(true)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (groups) => {
+          this.groupOptions = groups;
+          this.loadingGroups = false;
+        },
+        error: () => {
+          this.groupError = true;
+          this.loadingGroups = false;
+        },
+      });
   }
   save() {
     if (this.busy || !this.name.trim()) return;
@@ -205,42 +265,23 @@ export class ProjectsComponent implements OnInit, OnDestroy {
   }
   openResource(resource: ProjectResource) {
     if (!resource.available || !resource.path) return;
-    const generation = this.generation;
-    this.resourceMessage = 'Checking Cloud access…';
-    const request = resource.folder
-      ? resource.shareId
-        ? this.shares.listContent(resource.shareId)
-        : this.cloud.getFolderContent(resource.path)
-      : resource.shareId
-        ? this.shares.viewFile(resource.shareId)
-        : this.cloud.getFileView(resource.path);
-    (request as Observable<unknown>).pipe(takeUntil(this.destroy$)).subscribe({
-      next: (result) => {
-        if (generation !== this.generation) return;
-        if (result instanceof Blob) {
-          const url = URL.createObjectURL(
-            new Blob([result], { type: 'application/octet-stream' }),
-          );
-          const anchor = document.createElement('a');
-          anchor.href = url;
-          anchor.download = resource.path!.split('/').pop() || 'file';
-          anchor.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-          this.resourceMessage =
-            'File opened using your existing Cloud permissions.';
-        } else {
-          const entries = Array.isArray(result)
-            ? result
-            : (result as { content?: unknown[] }).content || [];
-          this.resourceMessage = `Folder accessible: ${entries.length} entries on this page. Open Cloud to manage files.`;
-        }
+    const previewTab =
+      !resource.folder && usesCloudPreviewTab(resource.path, !!resource.shareId)
+        ? window.open('', '_blank')
+        : undefined;
+    const info: CloudResourceLocation = {
+      kind: 'cloud-resource',
+      path: resource.path,
+      folder: resource.folder === true,
+      shareId: resource.shareId,
+      previewTab,
+    };
+    void this.router.navigate(['/cloud'], { info }).then(
+      (navigated) => {
+        if (!navigated) previewTab?.close();
       },
-      error: () => {
-        if (generation === this.generation)
-          this.resourceMessage =
-            'Resource is unavailable, moved, or access was revoked. Refresh the project.';
-      },
-    });
+      () => previewTab?.close(),
+    );
   }
   private mutate(request: Observable<void>, reset = false) {
     if (this.busy || !this.selected) return;
@@ -251,7 +292,7 @@ export class ProjectsComponent implements OnInit, OnDestroy {
       next: () => {
         this.busy = false;
         this.load();
-        if (reset) this.newProject();
+        if (reset) this.closeDetails();
         else this.select(id);
       },
       error: (error) => this.failure(error),

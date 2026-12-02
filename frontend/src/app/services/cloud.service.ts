@@ -244,6 +244,7 @@ export class CloudService {
     return this.http.get(`${this.apiUrl}/files/view`, {
       params: { path },
       responseType: 'blob',
+      context: new HttpContext().set(SKIP_GLOBAL_ERROR_PAGE, true),
     });
   }
 

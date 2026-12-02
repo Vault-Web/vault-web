@@ -264,16 +264,35 @@
   user-select: none; // Prevents accidental text selection on click
 }
 
-// Mobile: wraps the avatar and logout button in a horizontal flex row
-.mobile-avatar-logout {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
+.profile-dropdown {
+  position: relative;
 
-  .mobile-logout {
-    margin-top: 0; // Override the default top margin when inside this flex row
-    flex: 1; // The logout button takes remaining space
+  .navbar-avatar-wrapper {
+    display: block;
+    padding: 0;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 3px;
+    }
+  }
+
+  .profile-links {
+    left: auto;
+    right: 0;
+    z-index: 1;
+  }
+
+  .logo-dropdown-link {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+
+    &.is-active {
+      color: var(--color-primary);
+      background: var(--color-surface-hover);
+    }
   }
 }
 

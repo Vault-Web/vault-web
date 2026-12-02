@@ -20,6 +20,7 @@ import {
 export class NavbarComponent implements OnInit {
   isMobileMenuOpen = false;
   isDomainDropdownOpen = false;
+  isProfileMenuOpen = false;
   readonly externalDomainLinks: ExternalDomainLink[] = EXTERNAL_DOMAIN_LINKS;
 
   // Stores the full URL to the profile picture (e.g. "http://localhost:8080/uploads/...")
@@ -61,13 +62,30 @@ export class NavbarComponent implements OnInit {
   }
 
   @HostListener('document:click')
-  closeDomainDropdownOnOutsideClick(): void {
+  closeDropdownsOnOutsideClick(): void {
     this.isDomainDropdownOpen = false;
+    this.isProfileMenuOpen = false;
   }
 
-  toggleMobileMenu() {
+  toggleMobileMenu(event: Event) {
+    event.stopPropagation();
     this.closeDomainDropdown();
+    this.closeProfileMenu();
     this.isMobileMenuOpen = !this.isMobileMenuOpen;
+  }
+
+  toggleProfileMenu(event: Event): void {
+    event.stopPropagation();
+    this.closeDomainDropdown();
+    this.closeMobileMenu();
+    this.isProfileMenuOpen = !this.isProfileMenuOpen;
+  }
+
+  closeProfileMenu(event?: Event, trigger?: HTMLButtonElement): void {
+    if (!this.isProfileMenuOpen) return;
+    event?.stopPropagation();
+    this.isProfileMenuOpen = false;
+    trigger?.focus();
   }
 
   closeMobileMenu() {
@@ -83,6 +101,7 @@ export class NavbarComponent implements OnInit {
       return;
     }
     event.stopPropagation();
+    this.closeProfileMenu();
     this.isDomainDropdownOpen = !this.isDomainDropdownOpen;
   }
 

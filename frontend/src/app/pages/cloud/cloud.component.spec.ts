@@ -448,11 +448,16 @@ describe('CloudComponent PDF preview', () => {
     spyOn(window, 'open').and.returnValue(tab);
   });
 
-  it('opens an authenticated PDF blob when media-token creation fails', fakeAsync(() => {
+  it('opens an authenticated PDF blob when the issued media URL returns 502', fakeAsync(() => {
     const blob = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
-    const mediaPreview = new Subject<never>();
     const fallback = new Subject<Blob>();
-    cloudMock.createMediaPreview.and.returnValue(mediaPreview);
+    const mediaUrl = '/api/media/stream/preview/preview-id';
+    cloudMock.createMediaPreview.and.returnValue(
+      of({ url: mediaUrl, expiresIn: 30 }),
+    );
+    const probe = spyOn(window, 'fetch').and.resolveTo(
+      new Response(null, { status: 502 }),
+    );
     cloudMock.getFileView.and.returnValue(fallback);
     spyOn(URL, 'createObjectURL').and.returnValue('blob:pdf-preview');
     spyOn(URL, 'revokeObjectURL');
@@ -469,11 +474,15 @@ describe('CloudComponent PDF preview', () => {
     component.previewFile(file);
     expect(window.open).toHaveBeenCalledTimes(1);
 
-    mediaPreview.error(new Error('Media backend unavailable'));
     expect(cloudMock.createMediaPreview).toHaveBeenCalledOnceWith(
       'doc.pdf',
       true,
     );
+    expect(probe).toHaveBeenCalledOnceWith(
+      mediaUrl,
+      jasmine.objectContaining({ headers: { Range: 'bytes=0-4' } }),
+    );
+    flushMicrotasks();
     expect(cloudMock.getFileView).toHaveBeenCalledOnceWith('doc.pdf');
     expect(component.isOpeningFile(file.path)).toBeTrue();
     fallback.next(blob);
@@ -486,9 +495,31 @@ describe('CloudComponent PDF preview', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:pdf-preview');
   }));
 
-  it('reports the Cloud view error if both PDF preview paths fail', () => {
+  it('keeps native streaming for a healthy PDF range response', fakeAsync(() => {
+    const mediaUrl = '/api/media/stream/preview/preview-id';
     cloudMock.createMediaPreview.and.returnValue(
-      throwError(() => new Error('Media backend unavailable')),
+      of({ url: mediaUrl, expiresIn: 30 }),
+    );
+    spyOn(window, 'fetch').and.resolveTo(
+      new Response(null, {
+        status: 206,
+        headers: { 'Content-Type': 'application/pdf' },
+      }),
+    );
+    component.previewFile({
+      name: 'doc.pdf',
+      path: '/root/doc.pdf',
+      size: 8,
+      mimeType: 'application/pdf',
+    });
+    flushMicrotasks();
+    expect(tab.location.href).toBe(mediaUrl);
+    expect(cloudMock.getFileView).not.toHaveBeenCalled();
+  }));
+
+  it('reports the Cloud view error and closes the preview tab', () => {
+    cloudMock.createMediaPreview.and.returnValue(
+      throwError(() => new Error('Media unavailable')),
     );
     cloudMock.getFileView.and.returnValue(
       throwError(() => new Error('Cloud view unavailable')),
@@ -664,11 +695,11 @@ describe('CloudComponent file opening', () => {
     shares.listContent.and.returnValue(
       of([
         {
-          name: 'manual.pdf',
-          path: 'manual.pdf',
+          name: 'manual.zip',
+          path: 'manual.zip',
           directory: false,
           size: 1,
-          mimeType: 'application/pdf',
+          mimeType: 'application/zip',
           lastModifiedAt: 0,
         },
       ]),
@@ -682,12 +713,55 @@ describe('CloudComponent file opening', () => {
 
     expect(shares.downloadFile).toHaveBeenCalledOnceWith(
       'share-1',
-      'manual.pdf',
+      'manual.zip',
     );
     expect(component.isOpeningFile(entry.path)).toBeTrue();
     response.error(new Error('Offline'));
     expect(component.isOpeningFile(entry.path)).toBeFalse();
     expect(toast.error).toHaveBeenCalledOnceWith('Download failed', 'Offline');
+  });
+
+  it('views a shared PDF with VIEW permission only', () => {
+    const response = new Subject<Blob>();
+    shares.listReceived.and.returnValue(
+      of([
+        {
+          ...share,
+          resourceType: 'FOLDER',
+          permissions: ['VIEW'],
+        },
+      ]),
+    );
+    shares.listContent.and.returnValue(
+      of([
+        {
+          name: 'manual.pdf',
+          path: 'manual.pdf',
+          directory: false,
+          size: 1,
+          mimeType: 'application/pdf',
+          lastModifiedAt: 0,
+        },
+      ]),
+    );
+    shares.viewFile.and.returnValue(response);
+    const tab = {
+      closed: false,
+      close: jasmine.createSpy('close'),
+    } as unknown as Window;
+    spyOn(window, 'open').and.returnValue(tab);
+    component.enterSharedRoot();
+    component.onEntryOpen(component.entries[0]);
+    const entry = component.entries[0];
+    component.onEntryOpen(entry);
+    component.onEntryOpen(entry);
+
+    expect(shares.downloadFile).not.toHaveBeenCalled();
+    expect(shares.viewFile).toHaveBeenCalledOnceWith('share-1', 'manual.pdf');
+    expect(component.isOpeningFile(entry.path)).toBeTrue();
+    response.error(new Error('Offline'));
+    expect(component.isOpeningFile(entry.path)).toBeFalse();
+    expect(toast.error).toHaveBeenCalledOnceWith('Preview failed', 'Offline');
   });
 });
 
