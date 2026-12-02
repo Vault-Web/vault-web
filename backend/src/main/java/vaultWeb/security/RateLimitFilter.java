@@ -31,7 +31,7 @@ public class RateLimitFilter implements Filter {
           .maximumSize(10_000) // safety limit
           .build();
 
-  @Value("${app.rate-limit-per-minute:100}")
+  @Value("${app.rate-limit-per-minute}")
   private Integer rateLimit;
 
   @Autowired private JwtUtil jwtUtil;

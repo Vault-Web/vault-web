@@ -120,7 +120,7 @@ public class UserController {
   @ApiResponse(responseCode = "200", description = "Access token refreshed successfully")
   @ApiResponse(responseCode = "401", description = "Invalid, expired, or revoked refresh token")
   @AuditSecurityEvent(SecurityEventType.TOKEN_REFRESH)
-  @ApiRateLimit(capacity = 5, refillTokens = 5, refillDurationMinutes = 1, useIpAddress = true)
+  @ApiRateLimit(capacity = 15, refillTokens = 15, refillDurationMinutes = 1, useIpAddress = true)
   @PostMapping("/refresh")
   public ResponseEntity<?> refresh(
       @CookieValue(name = "refresh_token", required = false) String refreshToken) {

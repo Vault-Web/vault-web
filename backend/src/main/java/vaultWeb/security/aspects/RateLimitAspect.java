@@ -26,7 +26,7 @@ import vaultWeb.security.annotations.ApiRateLimit;
 public class RateLimitAspect {
 
   // Caffeine Cache with eviction
-  private final Cache<String, Bucket> cache =
+  private final Cache<BucketKey, Bucket> cache =
       Caffeine.newBuilder()
           .expireAfterAccess(Duration.ofMinutes(5)) // remove idle buckets
           .maximumSize(10_000) // safety cap
@@ -41,7 +41,9 @@ public class RateLimitAspect {
     HttpServletRequest request =
         ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
 
-    String key = getRateLimitKey(request, apiRateLimit);
+    // Match the declared controller method so different policies cannot reuse a bucket.
+    var key =
+        new BucketKey(joinPoint.getSignature().toLongString(), clientKey(request, apiRateLimit));
     Bucket bucket = resolveBucket(key, apiRateLimit);
 
     ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
@@ -59,7 +61,7 @@ public class RateLimitAspect {
     }
   }
 
-  private Bucket resolveBucket(String key, ApiRateLimit rateLimit) {
+  private Bucket resolveBucket(BucketKey key, ApiRateLimit rateLimit) {
     return cache.get(
         key,
         k -> {
@@ -75,7 +77,7 @@ public class RateLimitAspect {
         });
   }
 
-  private String getRateLimitKey(HttpServletRequest request, ApiRateLimit rateLimit) {
+  private String clientKey(HttpServletRequest request, ApiRateLimit rateLimit) {
     // Tomcat resolves forwarded addresses only when its trusted proxy list is enabled.
     String ip = request.getRemoteAddr();
     if (rateLimit.useIpAddress()) {
@@ -88,4 +90,6 @@ public class RateLimitAspect {
     }
     return "ANON:" + ip;
   }
+
+  private record BucketKey(String operation, String client) {}
 }

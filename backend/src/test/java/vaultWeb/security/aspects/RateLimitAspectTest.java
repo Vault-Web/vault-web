@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.Signature;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ class RateLimitAspectTest {
   @Mock private JwtUtil jwtUtil;
   private final MockHttpServletRequest request = new MockHttpServletRequest();
   @Mock private ProceedingJoinPoint joinPoint;
+  @Mock private Signature signature;
   @Mock private ApiRateLimit apiRateLimit;
 
   @InjectMocks private RateLimitAspect rateLimitAspect;
@@ -32,6 +34,7 @@ class RateLimitAspectTest {
   void setUp() {
     ServletRequestAttributes attrs = new ServletRequestAttributes(request);
     RequestContextHolder.setRequestAttributes(attrs);
+    when(joinPoint.getSignature()).thenReturn(signature);
   }
 
   @AfterEach
@@ -42,6 +45,7 @@ class RateLimitAspectTest {
   @Test
   void forwardedHeaderDoesNotChangeTheAddressBucket() throws Throwable {
     request.setRemoteAddr("192.0.2.1");
+    when(signature.toLongString()).thenReturn("login");
     when(apiRateLimit.useIpAddress()).thenReturn(true);
     when(apiRateLimit.capacity()).thenReturn(1);
     when(apiRateLimit.refillTokens()).thenReturn(1);
@@ -55,5 +59,34 @@ class RateLimitAspectTest {
     request.setRemoteAddr("192.0.2.2");
     rateLimitAspect.rateLimit(joinPoint, apiRateLimit);
     verify(joinPoint, times(2)).proceed();
+  }
+
+  @Test
+  void operationsKeepIndependentBudgetsForTheSameClient() throws Throwable {
+    request.setRemoteAddr("192.0.2.1");
+    var loginLimit = mock(ApiRateLimit.class);
+    when(loginLimit.useIpAddress()).thenReturn(true);
+    when(loginLimit.capacity()).thenReturn(1);
+    when(loginLimit.refillTokens()).thenReturn(1);
+    when(loginLimit.refillDurationMinutes()).thenReturn(1);
+    when(apiRateLimit.useIpAddress()).thenReturn(true);
+    when(apiRateLimit.capacity()).thenReturn(2);
+    when(apiRateLimit.refillTokens()).thenReturn(2);
+    when(apiRateLimit.refillDurationMinutes()).thenReturn(1);
+
+    when(signature.toLongString()).thenReturn("login");
+    rateLimitAspect.rateLimit(joinPoint, loginLimit);
+    assertThatThrownBy(() -> rateLimitAspect.rateLimit(joinPoint, loginLimit))
+        .isInstanceOf(RateLimitExceededException.class);
+
+    when(signature.toLongString()).thenReturn("refresh");
+    rateLimitAspect.rateLimit(joinPoint, apiRateLimit);
+    rateLimitAspect.rateLimit(joinPoint, apiRateLimit);
+    assertThatThrownBy(() -> rateLimitAspect.rateLimit(joinPoint, apiRateLimit))
+        .isInstanceOf(RateLimitExceededException.class);
+
+    when(signature.toLongString()).thenReturn("login");
+    assertThatThrownBy(() -> rateLimitAspect.rateLimit(joinPoint, loginLimit))
+        .isInstanceOf(RateLimitExceededException.class);
   }
 }
