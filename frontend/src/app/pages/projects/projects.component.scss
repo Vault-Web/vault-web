@@ -254,3 +254,131 @@ button {
     gap: 0.85rem;
   }
 }
+
+.project-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.refresh-overview {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+}
+
+:host-context(.dark-theme) .project-settings {
+  --settings-danger: #fca5a5;
+}
+
+.project-settings {
+  --settings-danger: #b91c1c;
+  --settings-danger-background: color-mix(
+    in srgb,
+    var(--settings-danger) 8%,
+    var(--color-surface)
+  );
+
+  .settings-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    list-style: none;
+    min-height: 2.5rem;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    .pi {
+      color: var(--color-text-secondary);
+    }
+  }
+
+  .settings-chevron {
+    margin-inline-start: auto;
+    font-size: 0.85rem;
+  }
+
+  &[open] .settings-chevron {
+    transform: rotate(180deg);
+  }
+
+  .settings-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.65rem 0.85rem;
+    padding-block: 0.9rem;
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .settings-icon {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.5rem;
+    background: var(--color-surface-hover);
+    color: var(--color-text-secondary);
+  }
+
+  .settings-copy h3 {
+    font-size: 0.95rem;
+  }
+
+  .settings-copy p,
+  .delete-confirmation p {
+    color: var(--color-text-secondary);
+    font-size: 0.875rem;
+  }
+
+  .settings-copy p {
+    margin-block: 0.2rem 0;
+  }
+
+  .destructive {
+    color: var(--settings-danger);
+    background: var(--settings-danger-background);
+  }
+
+  button.destructive {
+    border-color: color-mix(
+      in srgb,
+      var(--settings-danger) 40%,
+      var(--color-border)
+    );
+  }
+
+  .delete-confirmation {
+    padding: 0.85rem;
+    border-radius: 0.6rem;
+    background: var(--settings-danger-background);
+
+    .actions {
+      justify-content: flex-end;
+      margin-top: 0.65rem;
+    }
+  }
+
+  .confirm-delete {
+    background: #b91c1c;
+    border-color: #b91c1c;
+    color: white;
+
+    &:hover:not(:disabled) {
+      background: #991b1b;
+    }
+  }
+
+  @media (max-width: 34rem) {
+    .settings-row {
+      grid-template-columns: auto minmax(0, 1fr);
+
+      button {
+        grid-column: 2;
+        justify-self: start;
+      }
+    }
+  }
+}

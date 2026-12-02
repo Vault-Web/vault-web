@@ -169,14 +169,26 @@
               </p>
               <h2>{{ project.name }}</h2>
             </div>
-            <button
-              type="button"
-              *ngIf="editable"
-              (click)="editProject()"
-              [disabled]="busy"
-            >
-              <i class="pi pi-pencil" aria-hidden="true"></i> Edit
-            </button>
+            <div class="project-header-actions">
+              <button
+                type="button"
+                class="icon-button refresh-overview"
+                (click)="select(project.id)"
+                [disabled]="busy"
+                aria-label="Refresh overview"
+                title="Refresh overview"
+              >
+                <i class="pi pi-refresh" aria-hidden="true"></i>
+              </button>
+              <button
+                type="button"
+                *ngIf="editable"
+                (click)="editProject()"
+                [disabled]="busy"
+              >
+                <i class="pi pi-pencil" aria-hidden="true"></i> Edit
+              </button>
+            </div>
           </div>
           <p *ngIf="project.description" class="description">
             {{ project.description }}
@@ -319,52 +331,94 @@
             </li>
           </ol>
         </details>
-        <details class="panel">
-          <summary>Project settings</summary>
-          <div class="actions">
-            <button
-              *ngIf="manages"
-              type="button"
-              (click)="archive()"
-              [disabled]="busy"
-            >
+        <details class="panel project-settings">
+          <summary class="settings-summary">
+            <i class="pi pi-cog" aria-hidden="true"></i>
+            Project settings
+            <i
+              class="pi pi-chevron-down settings-chevron"
+              aria-hidden="true"
+            ></i>
+          </summary>
+          <div class="settings-row" *ngIf="manages">
+            <i
+              class="pi settings-icon"
+              [ngClass]="project.archived ? 'pi-folder-open' : 'pi-inbox'"
+              aria-hidden="true"
+            ></i>
+            <div class="settings-copy">
+              <h3>Project status</h3>
+              <p>
+                {{
+                  project.archived
+                    ? "Reopening allows changes again."
+                    : "Archiving keeps the project available for reference."
+                }}
+              </p>
+            </div>
+            <button type="button" (click)="archive()" [disabled]="busy">
               {{ project.archived ? "Reopen project" : "Archive project" }}
             </button>
-            <button
-              type="button"
-              (click)="select(project.id)"
-              [disabled]="busy"
-            >
-              Refresh overview
-            </button>
+          </div>
+          <div class="settings-row">
+            <i class="pi pi-sign-out settings-icon" aria-hidden="true"></i>
+            <div class="settings-copy">
+              <h3>Membership</h3>
+              <p>Leaving removes your access to this project.</p>
+            </div>
             <button type="button" (click)="leave()" [disabled]="busy">
               Leave project
             </button>
           </div>
-          <section *ngIf="project.role === 'OWNER'" aria-label="Delete project">
-            <button
-              type="button"
-              (click)="confirmingDelete = !confirmingDelete"
-              [disabled]="busy"
-            >
-              Delete project…
-            </button>
-            <div *ngIf="confirmingDelete">
-              <p>
-                Delete this project's metadata, membership and activity
-                permanently? Cloud files and discussion history are kept.
-              </p>
-              <button type="button" (click)="delete()" [disabled]="busy">
-                Confirm deletion</button
-              ><button
+          <div *ngIf="project.role === 'OWNER'">
+            <div class="settings-row">
+              <i
+                class="pi pi-trash settings-icon destructive"
+                aria-hidden="true"
+              ></i>
+              <div class="settings-copy">
+                <h3>Delete project</h3>
+                <p>Permanently removes the project for everyone.</p>
+              </div>
+              <button
                 type="button"
-                (click)="confirmingDelete = false"
+                class="destructive"
+                [attr.aria-expanded]="confirmingDelete"
+                aria-controls="project-delete-confirmation"
+                (click)="confirmingDelete = !confirmingDelete"
                 [disabled]="busy"
               >
-                Cancel
+                Delete project…
               </button>
             </div>
-          </section>
+            <div
+              id="project-delete-confirmation"
+              class="delete-confirmation"
+              [hidden]="!confirmingDelete"
+            >
+              <p>
+                Project membership and activity will be lost. Cloud files and
+                discussion history are kept.
+              </p>
+              <div class="actions">
+                <button
+                  type="button"
+                  (click)="confirmingDelete = false"
+                  [disabled]="busy"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="confirm-delete"
+                  (click)="delete()"
+                  [disabled]="busy"
+                >
+                  Confirm deletion
+                </button>
+              </div>
+            </div>
+          </div>
         </details>
       </ng-container>
     </section>
