@@ -1,6 +1,12 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpContext,
+  HttpHeaders,
+  HttpParams,
+} from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { SKIP_GLOBAL_ERROR_PAGE } from '../core/interceptors/token.interceptor';
 import { environment } from '../../environments/environment';
 import { FolderContentItemDto } from '../models/dtos/FolderContentItemDto';
 import {
@@ -68,6 +74,7 @@ export class ResourceShareService {
     return this.http.get(`${this.baseUrl}/${encodeURIComponent(id)}/view`, {
       params: new HttpParams().set('path', path),
       responseType: 'blob',
+      context: new HttpContext().set(SKIP_GLOBAL_ERROR_PAGE, true),
     });
   }
 

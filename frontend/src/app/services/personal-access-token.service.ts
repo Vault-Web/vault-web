@@ -1,6 +1,7 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { SKIP_GLOBAL_ERROR_PAGE } from '../core/interceptors/token.interceptor';
 import { environment } from '../../environments/environment';
 import { CreatePersonalAccessTokenRequest } from '../models/dtos/CreatePersonalAccessTokenRequest';
 import { CreatedPersonalAccessTokenDto } from '../models/dtos/CreatedPersonalAccessTokenDto';
@@ -17,7 +18,9 @@ export class PersonalAccessTokenService {
   constructor(private http: HttpClient) {}
 
   listScopes(): Observable<PatScopeDto[]> {
-    return this.http.get<PatScopeDto[]>(`${this.baseUrl}/scopes`);
+    return this.http.get<PatScopeDto[]>(`${this.baseUrl}/scopes`, {
+      context: new HttpContext().set(SKIP_GLOBAL_ERROR_PAGE, true),
+    });
   }
 
   list(): Observable<PersonalAccessTokenDto[]> {

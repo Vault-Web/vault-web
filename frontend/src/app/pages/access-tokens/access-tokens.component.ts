@@ -43,6 +43,8 @@ export class AccessTokensComponent implements OnInit, OnDestroy {
   tokens: PersonalAccessTokenDto[] = [];
   scopes: PatScopeDto[] = [];
   loading = true;
+  loadingScopes = false;
+  scopeError = false;
   error?: string;
   processingIds = new Set<string>();
 
@@ -68,11 +70,32 @@ export class AccessTokensComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    this.refresh();
+  }
+
+  refresh(): void {
     this.load();
-    this.tokenService.listScopes().subscribe({
-      next: (scopes) => (this.scopes = scopes),
-      error: () => (this.scopes = []),
-    });
+    this.loadScopes();
+  }
+
+  loadScopes(): void {
+    if (this.loadingScopes) return;
+    this.loadingScopes = true;
+    this.scopeError = false;
+    this.tokenService
+      .listScopes()
+      .pipe(finalize(() => (this.loadingScopes = false)))
+      .subscribe({
+        next: (scopes) => {
+          this.scopes = scopes;
+          this.selectedScopes = new Set(
+            scopes
+              .map(({ value }) => value)
+              .filter((value) => this.selectedScopes.has(value)),
+          );
+        },
+        error: () => (this.scopeError = true),
+      });
   }
 
   ngOnDestroy(): void {
@@ -133,6 +156,8 @@ export class AccessTokensComponent implements OnInit, OnDestroy {
     const trimmed = this.name.trim();
     return (
       !this.creating &&
+      !this.loadingScopes &&
+      !this.scopeError &&
       trimmed.length > 0 &&
       trimmed.length <= this.maxNameLength &&
       this.selectedScopes.size > 0 &&
@@ -172,7 +197,9 @@ export class AccessTokensComponent implements OnInit, OnDestroy {
   private describeCreateError(err: HttpErrorResponse): string {
     switch (err.status) {
       case 401:
-        return 'Your current password is incorrect.';
+        return err.error?.code === 'INCORRECT_CURRENT_PASSWORD'
+          ? 'Your current password is incorrect.'
+          : 'Your session has expired. Sign in again to create a token.';
       case 400:
         return 'The token could not be created. Check the name, scopes and expiry, or revoke unused tokens (limit: 20 active).';
       case 429:

@@ -6,12 +6,14 @@ import { environment } from '../../environments/environment';
 import { Router } from '@angular/router';
 
 type AccessTokenResponse = { token: string };
+const SESSION_VALIDATION_WINDOW_MS = 15_000;
 
 @Injectable({
   providedIn: 'root',
 })
 export class AuthService {
   private apiUrl = environment.mainApiUrl;
+  private validatedSession?: { token: string; until: number };
 
   constructor(
     private http: HttpClient,
@@ -77,14 +79,24 @@ export class AuthService {
       return of(false);
     }
 
+    const validated = this.validatedSession;
+    if (validated?.token === token && Date.now() < validated.until) {
+      return of(true);
+    }
+
     return this.refresh().pipe(
-      tap((res) => {
+      map((res) => {
+        if (this.getToken() !== token) return false;
         this.saveToken(res.token);
+        this.validatedSession = {
+          token: res.token,
+          until: Date.now() + SESSION_VALIDATION_WINDOW_MS,
+        };
+        return true;
       }),
-      map(() => true),
       catchError((error: HttpErrorResponse) => {
         if (error.status === 401 || error.status === 403) {
-          this.clearAuthState();
+          if (this.getToken() === token) this.clearAuthState();
           return of(false);
         }
         return of(false);
@@ -115,6 +127,7 @@ export class AuthService {
   }
 
   private clearAuthState(): void {
+    this.validatedSession = undefined;
     localStorage.removeItem('token');
     localStorage.removeItem('username');
   }
@@ -166,8 +179,7 @@ export class AuthService {
       shareId && /^[a-f0-9-]{36}$/.test(shareId)
         ? { returnShare: shareId }
         : undefined;
-    localStorage.removeItem('token');
-    localStorage.removeItem('username');
+    this.clearAuthState();
     this.http
       .post(`${this.apiUrl}/auth/refresh/logout`, {}, { withCredentials: true })
       .pipe(

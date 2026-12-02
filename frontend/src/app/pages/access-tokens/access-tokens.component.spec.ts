@@ -75,6 +75,24 @@ describe('AccessTokensComponent', () => {
     expect(component.loading).toBeFalse();
   });
 
+  it('recovers scope loading after a temporary error without leaving the dialog', () => {
+    const scopes = [
+      { value: 'profile:read', description: 'Profile', endpoints: [] },
+    ];
+    serviceMock.listScopes.and.returnValues(
+      throwError(() => new HttpErrorResponse({ status: 503 })),
+      of(scopes),
+    );
+    fillValidForm();
+    component.loadScopes();
+    expect(component.scopeError).toBeTrue();
+    expect(component.canSubmit).toBeFalse();
+    component.loadScopes();
+    expect(component.showCreateDialog).toBeTrue();
+    expect(component.scopeError).toBeFalse();
+    expect(component.canSubmit).toBeTrue();
+  });
+
   it('requires a name, a scope and the current password before submitting', () => {
     component.openCreate();
     expect(component.canSubmit).toBeFalse();
@@ -122,7 +140,13 @@ describe('AccessTokensComponent', () => {
 
   it('shows a password error on 401 and clears the password field', () => {
     serviceMock.create.and.returnValue(
-      throwError(() => new HttpErrorResponse({ status: 401 })),
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 401,
+            error: { code: 'INCORRECT_CURRENT_PASSWORD' },
+          }),
+      ),
     );
     fillValidForm();
 

@@ -159,3 +159,65 @@
   word-break: break-all;
   user-select: all;
 }
+
+.tokens-retry {
+  margin-inline-start: 0.5rem;
+  color: var(--color-primary-strong);
+  text-decoration: underline;
+}
+
+.tokens-scope,
+.tokens-secret-value {
+  background: var(--color-surface-hover);
+}
+
+@media (max-width: 46rem) {
+  :host ::ng-deep .tokens-table-wrap {
+    table,
+    tbody {
+      display: block;
+      width: 100%;
+    }
+
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  .token-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 0.75rem;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.75rem;
+    background: var(--color-surface);
+
+    td {
+      border: 0;
+      padding: 0.35rem 0;
+    }
+
+    td[data-label] {
+      display: grid;
+      grid-template-columns: 5rem minmax(0, 1fr);
+      align-items: baseline;
+      gap: 0.5rem;
+
+      &::before {
+        content: attr(data-label);
+        color: var(--color-text-secondary);
+      }
+    }
+
+    .tokens-scope {
+      justify-self: start;
+      grid-column: 2;
+    }
+  }
+}

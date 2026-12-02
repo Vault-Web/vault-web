@@ -157,6 +157,48 @@ describe('AuthService', () => {
       req.flush({ token: newToken });
     });
 
+    it('reuses a recent validation only for the same access token', () => {
+      const now = spyOn(Date, 'now').and.returnValue(100_000);
+      const url = `${environment.mainApiUrl}/auth/refresh`;
+      const firstToken = createJwt({ sub: 'user1', exp: 3_600 });
+      const secondToken = createJwt({ sub: 'user2', exp: 3_600 });
+      const results: boolean[] = [];
+      service.saveToken(firstToken);
+
+      service
+        .validateTokenWithServer()
+        .subscribe((result) => results.push(result));
+      httpMock.expectOne(url).flush({ token: firstToken });
+      service
+        .validateTokenWithServer()
+        .subscribe((result) => results.push(result));
+      httpMock.expectNone(url);
+      expect(results).toEqual([true, true]);
+
+      now.and.returnValue(116_000);
+      service.validateTokenWithServer().subscribe();
+      httpMock.expectOne(url).flush({ token: firstToken });
+
+      service.saveToken(secondToken);
+      service.validateTokenWithServer().subscribe();
+      httpMock.expectOne(url).flush({ token: secondToken });
+    });
+
+    it('does not restore a session cleared while validation was in flight', () => {
+      const token = createJwt({ sub: 'user1', exp: 3_600 });
+      service.saveToken(token);
+      const result = jasmine.createSpy('result');
+
+      service.validateTokenWithServer().subscribe(result);
+      localStorage.removeItem('token');
+      httpMock
+        .expectOne(`${environment.mainApiUrl}/auth/refresh`)
+        .flush({ token });
+
+      expect(result).toHaveBeenCalledOnceWith(false);
+      expect(service.getToken()).toBeNull();
+    });
+
     it('should clear auth state and return false when server responds with 401', (done) => {
       const futureExp = Math.floor(Date.now() / 1000) + 3600;
       const token = createJwt({ sub: 'user1', exp: futureExp });

@@ -59,6 +59,12 @@ public class GlobalExceptionHandler {
     return error(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "Resource not found");
   }
 
+  @ExceptionHandler(IncorrectCurrentPasswordException.class)
+  public ResponseEntity<ApiErrorResponse> handleIncorrectCurrentPassword() {
+    return error(
+        HttpStatus.UNAUTHORIZED, "INCORRECT_CURRENT_PASSWORD", "Current password is incorrect");
+  }
+
   /** Handles UnauthorizedException and returns 401 Unauthorized. */
   @ExceptionHandler(UnauthorizedException.class)
   public ResponseEntity<ApiErrorResponse> handleUnauthorized(UnauthorizedException ex) {

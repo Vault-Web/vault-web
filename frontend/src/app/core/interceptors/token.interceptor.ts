@@ -126,6 +126,9 @@ function handleUnauthorized(
   authService: AuthService,
   error: HttpErrorResponse,
 ) {
+  if (error.error?.code === 'INCORRECT_CURRENT_PASSWORD') {
+    return throwError(() => error);
+  }
   // If the refresh endpoint itself returned 401, the refresh token is invalid.
   if (isRefreshRequest(req.url)) {
     authService.logout();
@@ -145,6 +148,12 @@ function handleUnauthorized(
   refreshTokenSubject = new ReplaySubject<string>(1);
 
   return authService.refresh().pipe(
+    catchError((refreshErr) => {
+      isRefreshing = false;
+      refreshTokenSubject.error(refreshErr);
+      authService.logout();
+      return throwError(() => refreshErr);
+    }),
     switchMap((res) => {
       isRefreshing = false;
       authService.saveToken(res.token);
@@ -154,12 +163,6 @@ function handleUnauthorized(
       return next(
         req.clone({ setHeaders: { Authorization: `Bearer ${res.token}` } }),
       );
-    }),
-    catchError((refreshErr) => {
-      isRefreshing = false;
-      refreshTokenSubject.error(refreshErr);
-      authService.logout();
-      return throwError(() => refreshErr);
     }),
   );
 }

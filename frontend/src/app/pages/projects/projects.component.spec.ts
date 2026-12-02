@@ -2,8 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { ProjectsComponent } from './projects.component';
 import { Project, ProjectService } from '../../services/project.service';
-import { CloudService } from '../../services/cloud.service';
-import { ResourceShareService } from '../../services/resource-share.service';
+import { provideRouter, Router } from '@angular/router';
 import { GroupService } from '../../services/group.service';
 import { AuthService } from '../../services/auth.service';
 
@@ -50,9 +49,8 @@ describe('ProjectsComponent', () => {
       imports: [ProjectsComponent],
       providers: [
         { provide: ProjectService, useValue: service },
-        { provide: CloudService, useValue: {} },
-        { provide: ResourceShareService, useValue: {} },
-        { provide: GroupService, useValue: {} },
+        { provide: GroupService, useValue: { getUserGroups: () => of([]) } },
+        provideRouter([]),
         { provide: AuthService, useValue: { getUsername: () => 'owner' } },
       ],
     });
@@ -68,6 +66,35 @@ describe('ProjectsComponent', () => {
     first.next(project(1));
     expect(component.selected?.id).toBe(2);
   });
+  it('keeps the creation form closed when the selected project is unavailable', () => {
+    service.get.and.returnValue(throwError(() => ({ status: 404 })));
+    component.select(1);
+    expect(component.error).toContain('Project is unavailable');
+    expect(component.creating).toBeFalse();
+    expect(component.loading).toBeFalse();
+  });
+
+  it('opens a linked folder in Cloud with its original share context', () => {
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(
+      true,
+    );
+    component.openResource({
+      id: 2,
+      path: 'Documents',
+      folder: true,
+      available: true,
+      ownerUsername: 'owner',
+      shareId: 'original-share',
+    });
+    expect(navigate).toHaveBeenCalledWith(['/cloud'], {
+      info: jasmine.objectContaining({
+        path: 'Documents',
+        folder: true,
+        shareId: 'original-share',
+      }),
+    });
+  });
+
   it('preserves form data and reports last-owner conflict', () => {
     component.select(1);
     component.name = 'Unsaved';

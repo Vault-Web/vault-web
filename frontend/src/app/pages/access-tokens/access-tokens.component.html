@@ -5,9 +5,9 @@
     <div>
       <h1 class="tokens-title text-base sm:text-lg">Access tokens</h1>
       <p class="tokens-subtitle text-xxs sm:text-xs">
-        Personal access tokens let CLI tools, backup clients and scripts call a
-        limited set of Vault Web APIs as you. They expire, can be revoked at any
-        time, and are revoked automatically when you change your password.
+        Use access tokens in scripts that read your Vault Web profile or
+        security activity. Each token expires and can be revoked at any time.
+        Changing your password revokes all tokens.
       </p>
     </div>
     <div class="tokens-headline-actions">
@@ -16,7 +16,8 @@
         icon="pi pi-refresh"
         [outlined]="true"
         styleClass="p-button-sm text-xxs sm:text-xs"
-        (click)="load()"
+        (click)="refresh()"
+        [disabled]="loading || loadingScopes"
       ></p-button>
       <p-button
         label="New token"
@@ -55,14 +56,14 @@
         </tr>
       </ng-template>
       <ng-template pTemplate="body" let-token>
-        <tr>
+        <tr class="token-row">
           <td class="break-all">
             <strong>{{ token.name }}</strong>
             <div class="tokens-muted tokens-id">
               vw_pat_{{ token.publicId }}_…
             </div>
           </td>
-          <td>
+          <td data-label="Scopes">
             <span
               *ngFor="let scope of token.scopes"
               class="tokens-scope"
@@ -71,15 +72,19 @@
               >{{ scope }}</span
             >
           </td>
-          <td class="tokens-muted">{{ token.createdAt | date: "medium" }}</td>
-          <td class="tokens-muted">{{ token.expiresAt | date: "medium" }}</td>
-          <td class="tokens-muted">
+          <td class="tokens-muted" data-label="Created">
+            {{ token.createdAt | date: "medium" }}
+          </td>
+          <td class="tokens-muted" data-label="Expires">
+            {{ token.expiresAt | date: "medium" }}
+          </td>
+          <td class="tokens-muted" data-label="Last used">
             <span *ngIf="token.lastUsedAt">{{
               token.lastUsedAt | date: "medium"
             }}</span>
             <span *ngIf="!token.lastUsedAt">Never used</span>
           </td>
-          <td>
+          <td data-label="Status">
             <span
               class="tokens-badge"
               [ngClass]="'is-' + token.status.toLowerCase()"
@@ -141,7 +146,7 @@
           class="tokens-input"
           [(ngModel)]="name"
           [maxlength]="maxNameLength"
-          placeholder="e.g. backup-client on nas"
+          placeholder="e.g. security activity report"
           required
         />
       </label>
@@ -159,7 +164,17 @@
             <code>{{ scope.value }}</code> — {{ scope.description }}
           </span>
         </label>
-        <p *ngIf="scopes.length === 0" class="tokens-muted">
+        <p *ngIf="loadingScopes" role="status">Loading scopes…</p>
+        <div *ngIf="scopeError" role="alert">
+          Scopes could not be loaded.
+          <button type="button" class="tokens-retry" (click)="loadScopes()">
+            Retry
+          </button>
+        </div>
+        <p
+          *ngIf="!loadingScopes && !scopeError && scopes.length === 0"
+          class="tokens-muted"
+        >
           No scopes are available.
         </p>
       </fieldset>
@@ -198,7 +213,11 @@
         </div>
       </label>
 
-      <p *ngIf="createError" class="tokens-state-error text-xxs sm:text-xs">
+      <p
+        *ngIf="createError"
+        role="alert"
+        class="tokens-state-error text-xxs sm:text-xs"
+      >
         <i class="pi pi-exclamation-triangle"></i> {{ createError }}
       </p>
 

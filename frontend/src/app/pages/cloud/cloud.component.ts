@@ -31,7 +31,11 @@ import { SearchResultDto } from '../../models/dtos/SearchResultDto';
 import { ScanJobDto } from '../../models/dtos/ScanJobDto';
 import { FileScanResultDto } from '../../models/dtos/FileScanResultDto';
 import { FileChecksumDto } from '../../models/dtos/FileChecksumDto';
-import { CloudService, CloudStorageQuota } from '../../services/cloud.service';
+import {
+  CloudMediaPreview,
+  CloudService,
+  CloudStorageQuota,
+} from '../../services/cloud.service';
 import {
   Observable,
   Subject,
@@ -91,6 +95,42 @@ type CloudSort =
   | 'lastModifiedAt,desc'
   | 'size,asc'
   | 'size,desc';
+
+const tabPreviewExtensions = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'bmp',
+  'webp',
+  'svg',
+  'pdf',
+  'mp4',
+  'webm',
+  'mov',
+  'ogg',
+  'ogv',
+  'mp3',
+  'wav',
+  'flac',
+  'm4a',
+  'aac',
+]);
+
+export function usesCloudPreviewTab(path: string, shared: boolean): boolean {
+  const extension = path.split('/').pop()?.split('.').pop()?.toLowerCase();
+  return shared
+    ? extension === 'pdf'
+    : !!extension && tabPreviewExtensions.has(extension);
+}
+
+export interface CloudResourceLocation {
+  kind: 'cloud-resource';
+  path: string;
+  folder: boolean;
+  shareId: string | null;
+  previewTab?: Window | null;
+}
 
 @Component({
   selector: 'app-cloud',
@@ -273,6 +313,8 @@ export class CloudComponent implements OnInit, OnDestroy {
   readonly toRelativePath = (path: string): string =>
     this.getRelativePath(path);
 
+  private readonly initialResource?: CloudResourceLocation;
+
   constructor(
     private cloudService: CloudService,
     private confirmationService: ConfirmationService,
@@ -281,7 +323,12 @@ export class CloudComponent implements OnInit, OnDestroy {
     private sanitizer: DomSanitizer,
     private resourceShareService: ResourceShareService,
     private userService: UserService,
-  ) {}
+  ) {
+    const target = router.getCurrentNavigation?.()?.extras.info as
+      | CloudResourceLocation
+      | undefined;
+    if (target?.kind === 'cloud-resource') this.initialResource = target;
+  }
 
   private getErrorMessage(err: unknown): string {
     const candidate = err as {
@@ -391,7 +438,12 @@ export class CloudComponent implements OnInit, OnDestroy {
         command: () => this.setSort('size,asc'),
       },
     ];
-    this.loadRootFolder();
+    const target = this.initialResource;
+    if (target?.shareId) {
+      this.enterSharedRoot(target.shareId, target.previewTab);
+    } else {
+      this.loadRootFolder(target);
+    }
   }
 
   private refreshStorageQuota(): void {
@@ -592,7 +644,7 @@ export class CloudComponent implements OnInit, OnDestroy {
     this.loadFolderContent(relativePath, 0);
   }
 
-  loadRootFolder() {
+  loadRootFolder(target?: CloudResourceLocation) {
     this.cancelFileEdit();
     this.selectedEntries = [];
     this.searchActive = false;
@@ -610,11 +662,24 @@ export class CloudComponent implements OnInit, OnDestroy {
         this.currentFolder = folder;
         this.rootPath = folder.path;
         this.updateBreadcrumbs(folder.path);
-        this.loadFolderContent('/', 0);
+        if (target) {
+          const path = target.path;
+          const parent = path.substring(0, path.lastIndexOf('/')) || '/';
+          this.navigateToFolder(target.folder ? path : parent);
+          if (!target.folder) {
+            this.previewFile(
+              this.toFileRef(path, path.split('/').pop() || path),
+              target.previewTab,
+            );
+          }
+        } else {
+          this.loadFolderContent('/', 0);
+        }
         this.refreshStorageQuota();
       },
       error: () => {
         if (requestId !== this.contentRequestId) return;
+        target?.previewTab?.close();
         this.error = 'Error loading root folder';
         this.toast.error(
           'Could not load folder',
@@ -707,7 +772,7 @@ export class CloudComponent implements OnInit, OnDestroy {
     }
   }
 
-  enterSharedRoot(): void {
+  enterSharedRoot(targetShareId?: string, previewTab?: Window | null): void {
     this.cancelFileEdit();
     this.selectedEntries = [];
     this.inSharedRoot = true;
@@ -732,15 +797,27 @@ export class CloudComponent implements OnInit, OnDestroy {
         }));
         this.totalElements = this.entries.length;
         this.loading = false;
+        if (targetShareId) {
+          const entry = this.entries.find(
+            ({ path }) => path === this.SHARE_ENTRY_PREFIX + targetShareId,
+          );
+          if (entry) {
+            this.openShareEntry(entry, previewTab);
+          } else {
+            previewTab?.close();
+            this.error = 'This shared item is no longer available.';
+          }
+        }
       },
       error: () => {
+        previewTab?.close();
         this.error = 'Error loading shared items';
         this.loading = false;
       },
     });
   }
 
-  private openShareEntry(entry: CloudEntry): void {
+  private openShareEntry(entry: CloudEntry, previewTab?: Window | null): void {
     // Do not switch the backing share while an editor is bound to it.
     if (this.showFileEditor) return;
     const id = entry.path.slice(this.SHARE_ENTRY_PREFIX.length);
@@ -754,14 +831,17 @@ export class CloudComponent implements OnInit, OnDestroy {
       this.loadShareContent('');
     } else {
       // A shared single file: open it directly like any file.
-      this.openSharedFile({
-        kind: 'file',
-        name: share.displayName,
-        path: '',
-        sizeLabel: '',
-        typeLabel: 'file',
-        lastModifiedAt: 0,
-      });
+      this.openSharedFile(
+        {
+          kind: 'file',
+          name: share.displayName,
+          path: '',
+          sizeLabel: '',
+          typeLabel: 'file',
+          lastModifiedAt: 0,
+        },
+        previewTab,
+      );
     }
   }
 
@@ -802,13 +882,23 @@ export class CloudComponent implements OnInit, OnDestroy {
       });
   }
 
-  private openSharedFile(entry: CloudEntry): void {
+  private openSharedFile(entry: CloudEntry, previewTab?: Window | null): void {
     if (this.isTextEditable(entry.name)) {
       this.editFile(this.toFileRef(entry.path, entry.name));
       return;
     }
     this.cancelFileEdit();
-    // Everything else can only be opened by fetching it, which is a download.
+    if (entry.name.toLowerCase().endsWith('.pdf') && this.shareCtx) {
+      const shareId = this.shareCtx.share.id;
+      this.openPdf(
+        entry.path,
+        () => this.resourceShareService.viewFile(shareId, entry.path),
+        previewTab,
+        shareId,
+      );
+      return;
+    }
+    // Other binary files use the download endpoint and its separate permission.
     if (!this.canDownloadHere) {
       this.toast.info(
         'View only',
@@ -2598,33 +2688,7 @@ export class CloudComponent implements OnInit, OnDestroy {
     }
   }
 
-  // Extensions the browser can render natively via the streaming media proxy:
-  // images and PDFs render as before (now streamed rather than blob-buffered),
-  // and video/audio are new — previously these fell through to a plain download
-  // since no in-browser preview path existed for them at all.
-  private readonly streamableExt = new Set([
-    'png',
-    'jpg',
-    'jpeg',
-    'gif',
-    'bmp',
-    'webp',
-    'svg',
-    'pdf',
-    'mp4',
-    'webm',
-    'mov',
-    'ogg',
-    'ogv',
-    'mp3',
-    'wav',
-    'flac',
-    'm4a',
-    'aac',
-  ]);
-
   private readonly renewablePreviewExt = new Set([
-    'pdf',
     'mp4',
     'webm',
     'mov',
@@ -2637,19 +2701,27 @@ export class CloudComponent implements OnInit, OnDestroy {
     'aac',
   ]);
 
-  previewFile(file: FileDto) {
+  previewFile(file: FileDto, previewTab?: Window | null) {
     const openingKey = this.fileOpeningKey(file.path);
     if (this.openingFilePaths.has(openingKey)) return;
     const ext = file.name.split('.').pop()?.toLowerCase();
     const textExt = ['txt', 'md', 'json', 'xml', 'log'];
 
-    if (ext && this.streamableExt.has(ext)) {
+    if (ext === 'pdf') {
+      this.cancelFileEdit();
+      this.openPdf(
+        file.path,
+        () => this.cloudService.getFileView(this.getRelativePath(file.path)),
+        previewTab,
+      );
+    } else if (ext && tabPreviewExtensions.has(ext)) {
       this.cancelFileEdit();
       // window.open is called synchronously, inside the click handler's call
       // stack, and only pointed at a real URL once the token arrives. Opening
       // it after the async response instead would land outside the original
       // user gesture and get blocked as a popup by some browsers.
-      const tab = window.open('', '_blank');
+      const tab =
+        previewTab === undefined ? window.open('', '_blank') : previewTab;
       if (!tab) {
         this.toast.error(
           'Preview blocked',
@@ -2667,27 +2739,6 @@ export class CloudComponent implements OnInit, OnDestroy {
             tab.location.href = url;
             if (previewId) this.keepMediaPreviewOpen(tab, previewId, expiresIn);
           }),
-          catchError((err) => {
-            if (tab.closed) return EMPTY;
-            if (ext !== 'pdf') return throwError(() => err);
-            // The authenticated Cloud view endpoint stays usable on older backends.
-            return this.cloudService.getFileView(relativePath).pipe(
-              tap((blob) => {
-                if (tab.closed) return;
-                if (blob.type !== 'application/pdf') {
-                  throw new Error('The response is not a PDF.');
-                }
-                const blobUrl = window.URL.createObjectURL(blob);
-                tab.location.href = blobUrl;
-                const cleanup = window.setInterval(() => {
-                  if (tab.closed) {
-                    window.URL.revokeObjectURL(blobUrl);
-                    window.clearInterval(cleanup);
-                  }
-                }, 30_000);
-              }),
-            );
-          }),
           take(1),
           finalize(() => this.openingFilePaths.delete(openingKey)),
         )
@@ -2703,6 +2754,85 @@ export class CloudComponent implements OnInit, OnDestroy {
     } else {
       this.cancelFileEdit();
       this.downloadFile(file, true);
+    }
+  }
+
+  private openPdf(
+    path: string,
+    viewFile: () => Observable<Blob>,
+    previewTab?: Window | null,
+    shareId?: string,
+  ): void {
+    const openingKey = this.fileOpeningKey(path, shareId);
+    if (this.openingFilePaths.has(openingKey)) return;
+    const tab =
+      previewTab === undefined ? window.open('', '_blank') : previewTab;
+    if (!tab) {
+      this.toast.error(
+        'Preview blocked',
+        'Allow popups to open this file preview.',
+      );
+      return;
+    }
+    this.openingFilePaths.add(openingKey);
+    const preview: Observable<Blob | CloudMediaPreview> = shareId
+      ? viewFile()
+      : this.cloudService
+          .createMediaPreview(this.getRelativePath(path), true)
+          .pipe(
+            switchMap((media) =>
+              from(this.checkPdfStream(media.url)).pipe(map(() => media)),
+            ),
+            catchError(() => (tab.closed ? EMPTY : viewFile())),
+          );
+    preview
+      .pipe(
+        take(1),
+        tap((result) => {
+          if (tab.closed) return;
+          if (!(result instanceof Blob)) {
+            tab.location.href = result.url;
+            if (result.previewId)
+              this.keepMediaPreviewOpen(
+                tab,
+                result.previewId,
+                result.expiresIn,
+              );
+            return;
+          }
+          const blob = result;
+          if (blob.type !== 'application/pdf')
+            throw new Error('The response is not a PDF.');
+          const url = URL.createObjectURL(blob);
+          tab.location.href = url;
+          const cleanup = window.setInterval(() => {
+            if (!tab.closed) return;
+            URL.revokeObjectURL(url);
+            window.clearInterval(cleanup);
+          }, 30_000);
+        }),
+        finalize(() => this.openingFilePaths.delete(openingKey)),
+      )
+      .subscribe({
+        error: (error) => {
+          if (tab.closed) return;
+          tab.close();
+          this.toast.error('Preview failed', this.getErrorMessage(error));
+        },
+      });
+  }
+
+  private async checkPdfStream(url: string): Promise<void> {
+    const response = await fetch(url, {
+      headers: { Range: 'bytes=0-4' },
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(5_000),
+    });
+    const mediaType = response.headers.get('Content-Type')?.split(';')[0];
+    await response.body?.cancel();
+    if (response.status !== 206 || mediaType !== 'application/pdf') {
+      throw new Error('The PDF stream is unavailable.');
     }
   }
 

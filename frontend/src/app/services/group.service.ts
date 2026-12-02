@@ -1,8 +1,9 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { GroupDto } from '../models/dtos/GroupDto';
+import { SKIP_GLOBAL_ERROR_PAGE } from '../core/interceptors/token.interceptor';
 @Injectable({
   providedIn: 'root',
 })
@@ -11,8 +12,13 @@ export class GroupService {
 
   constructor(private http: HttpClient) {}
 
-  getUserGroups(): Observable<GroupDto[]> {
-    return this.http.get<GroupDto[]>(`${this.apiUrl}/my-groups`);
+  getUserGroups(allowLocalRecovery = false): Observable<GroupDto[]> {
+    return this.http.get<GroupDto[]>(`${this.apiUrl}/my-groups`, {
+      context: new HttpContext().set(
+        SKIP_GLOBAL_ERROR_PAGE,
+        allowLocalRecovery,
+      ),
+    });
   }
 
   getGroupDetails(groupId: number): Observable<GroupDto> {
