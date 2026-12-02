@@ -71,6 +71,7 @@
           - 📄 [DuplicateUsernameException.java](backend/src/main/java/vaultWeb/exceptions/DuplicateUsernameException.java)
           - 📄 [EncryptionFailedException.java](backend/src/main/java/vaultWeb/exceptions/EncryptionFailedException.java)
           - 📄 [GlobalExceptionHandler.java](backend/src/main/java/vaultWeb/exceptions/GlobalExceptionHandler.java)
+          - 📄 [IncorrectCurrentPasswordException.java](backend/src/main/java/vaultWeb/exceptions/IncorrectCurrentPasswordException.java)
           - 📄 [InvalidFileException.java](backend/src/main/java/vaultWeb/exceptions/InvalidFileException.java)
           - 📄 [LastAdminException.java](backend/src/main/java/vaultWeb/exceptions/LastAdminException.java)
           - 📄 [PollDoesNotBelongToGroupException.java](backend/src/main/java/vaultWeb/exceptions/PollDoesNotBelongToGroupException.java)
