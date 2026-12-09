@@ -1,0 +1,123 @@
+:host {
+  display: block;
+}
+
+.permissions {
+  min-width: 0;
+  margin: 0 0 0.8rem;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: 0.4rem;
+    color: var(--color-text-secondary);
+    font-size: 0.78rem;
+    font-weight: 650;
+  }
+}
+
+.permission-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--color-border);
+  border-radius: 0.65rem;
+  overflow: hidden;
+  background: var(--color-background-secondary);
+}
+
+.permission {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  min-height: 2.65rem;
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.82rem;
+  cursor: pointer;
+
+  &:nth-child(odd) {
+    border-inline-end: 1px solid var(--color-border);
+  }
+
+  &:last-child,
+  &:nth-last-child(2):nth-child(odd) {
+    border-bottom: 0;
+  }
+
+  &:hover:not(.permission-disabled) {
+    background: var(--color-surface-hover);
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+}
+
+.permission-disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.permission input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 1.9rem;
+  height: 1.1rem;
+  margin: 0;
+  border: 1px solid var(--color-border-hover);
+  border-radius: 1rem;
+  background: var(--color-surface-hover);
+  cursor: inherit;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0.125rem;
+    inset-inline-start: 0.14rem;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50%;
+    background: var(--color-text-secondary);
+  }
+
+  &:checked {
+    background: var(--p-primary-color, var(--color-primary-strong));
+    border-color: transparent;
+
+    &::after {
+      inset-inline-start: 0.85rem;
+      background: var(--p-primary-contrast-color, white);
+    }
+  }
+
+  &:disabled {
+    opacity: 0.55;
+  }
+}
+
+.permission-note {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0.4rem 0 0;
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+}
+
+@media (max-width: 28rem) {
+  .permission-list {
+    grid-template-columns: 1fr;
+  }
+
+  .permission:nth-child(n) {
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .permission:last-child {
+    border-bottom: 0;
+  }
+}

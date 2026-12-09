@@ -116,3 +116,173 @@
     color: var(--blue-700, #1d4ed8);
   }
 }
+
+/* --- guest access + activity --------------------------------------------- */
+
+.guest-access-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-hover);
+  font-size: 0.85em;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+
+  .pi {
+    font-size: 0.8em;
+  }
+
+  /* Modes that let strangers write into the folder are worth noticing. */
+  &.is-edit {
+    border-color: color-mix(in srgb, var(--color-primary) 35%, transparent);
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+    color: var(--color-primary);
+  }
+}
+
+.guest-activity-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 650;
+  }
+
+  p {
+    margin: 0.1rem 0 0;
+    font-size: 0.8rem;
+  }
+}
+
+.guest-activity-header-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  color: var(--color-primary);
+}
+
+.guest-activity-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+
+  .pi {
+    font-size: 1.25rem;
+    color: var(--color-text-muted);
+  }
+
+  &.is-error,
+  &.is-error .pi {
+    color: var(--red-500, #ef4444);
+  }
+}
+
+/* A vertical timeline: each event hangs off one continuous line. */
+.guest-activity-events {
+  position: relative;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 1rem;
+    bottom: 1rem;
+    left: 0.9rem;
+    width: 1px;
+    background: var(--color-border);
+  }
+
+  li {
+    position: relative;
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+  }
+}
+
+.guest-activity-dot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+
+  .is-uploaded & {
+    border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
+    background: color-mix(
+      in srgb,
+      var(--color-primary) 12%,
+      var(--color-surface)
+    );
+    color: var(--color-primary);
+  }
+
+  .is-downloaded & {
+    border-color: color-mix(in srgb, #16a34a 40%, transparent);
+    background: color-mix(in srgb, #16a34a 12%, var(--color-surface));
+    color: #16a34a;
+  }
+}
+
+.guest-activity-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 0.1rem;
+}
+
+.guest-activity-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.guest-activity-file {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.guest-activity-time {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
+
+.guest-activity-footnote {
+  margin: 0.75rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
+
+.guest-permissions-error {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  color: var(--red-500, #ef4444);
+}

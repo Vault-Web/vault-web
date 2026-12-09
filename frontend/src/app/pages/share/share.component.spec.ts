@@ -1,7 +1,19 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import {
+  ComponentFixture,
+  fakeAsync,
+  flushMicrotasks,
+  TestBed,
+} from '@angular/core/testing';
 import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute } from '@angular/router';
+import {
+  HttpErrorResponse,
+  HttpEvent,
+  HttpEventType,
+  HttpHeaders,
+  HttpResponse,
+} from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
 import { FolderContentItemDto } from '../../models/dtos/FolderContentItemDto';
 import { PublicShareDto } from '../../models/dtos/SecureSendLinkDto';
@@ -74,10 +86,15 @@ describe('ShareComponent', () => {
         'content',
         'download',
         'view',
+        'editSnapshot',
+        'replaceFile',
         'downloadFolder',
         'downloadUrl',
+        'open',
+        'upload',
       ],
     );
+    shareServiceSpy.open.and.returnValue(of(undefined));
 
     await TestBed.configureTestingModule({
       imports: [ShareComponent, HttpClientTestingModule, NoopAnimationsModule],
@@ -102,6 +119,9 @@ describe('ShareComponent', () => {
     expect(component.opened).toBeTrue();
     expect(component.entries.length).toBe(3);
     expect(shareServiceSpy.content).toHaveBeenCalledWith('tok', '', undefined);
+    // The visit is logged for the owner, once, even as the guest navigates on.
+    component.openFolder('images');
+    expect(shareServiceSpy.open).toHaveBeenCalledOnceWith('tok', undefined);
   });
 
   it('holds a protected folder behind the password and unlocks it by listing', () => {
@@ -442,5 +462,288 @@ describe('ShareComponent', () => {
 
     expect(component.unavailable).toBeTrue();
     expect(component.share).toBeNull();
+  });
+  describe('guest permissions', () => {
+    function file(name: string, size = 10): File {
+      return new File(['x'.repeat(size)], name);
+    }
+
+    it('turns an upload-only link into a file request with nothing to browse', () => {
+      shareServiceSpy.describe.and.returnValue(
+        of({ ...folderShare, mode: 'UPLOAD_ONLY' }),
+      );
+      createComponent();
+      component.ngOnInit();
+
+      expect(component.opened).toBeFalse();
+      component.unlockFolder();
+
+      expect(shareServiceSpy.open).toHaveBeenCalledWith('tok', undefined);
+      expect(component.opened).toBeTrue();
+      expect(component.isUploadOnly).toBeTrue();
+      expect(shareServiceSpy.content).not.toHaveBeenCalled();
+      expect(component.permissions.map((p) => p.label)).toEqual(['Add files']);
+    });
+
+    it('offers no download and only inline previews on a view-only link', () => {
+      shareServiceSpy.describe.and.returnValue(
+        of({ ...folderShare, mode: 'VIEW_ONLY' }),
+      );
+      shareServiceSpy.content.and.returnValue(of(entries));
+      createComponent();
+      component.ngOnInit();
+      component.unlockFolder();
+
+      expect(component.canDownload).toBeFalse();
+      expect(component.permissions.map((p) => p.label)).toEqual([
+        'Browse and preview',
+      ]);
+      // readme.md is shown inline; a zip can neither be shown nor downloaded.
+      expect(component.canOpenEntry(entries[1])).toBeTrue();
+      expect(component.canOpenEntry(entries[2])).toBeFalse();
+      expect(
+        component.canOpenEntry({ ...entries[1], name: 'data.json' }),
+      ).toBeFalse();
+    });
+
+    it('uploads dropped files one after another and refreshes the folder', () => {
+      shareServiceSpy.describe.and.returnValue(
+        of({ ...folderShare, mode: 'CONTRIBUTE' }),
+      );
+      shareServiceSpy.content.and.returnValue(of(entries));
+      const first = new Subject<HttpEvent<void>>();
+      const second = new Subject<HttpEvent<void>>();
+      shareServiceSpy.upload.and.returnValues(
+        first.asObservable(),
+        second.asObservable(),
+      );
+      createComponent();
+      component.ngOnInit();
+      component.unlockFolder();
+      shareServiceSpy.content.calls.reset();
+
+      component.queueUploads([file('a.txt'), file('b.txt')]);
+
+      expect(shareServiceSpy.upload).toHaveBeenCalledTimes(1);
+      expect(component.uploads.map((u) => u.status)).toEqual([
+        'queued',
+        'uploading',
+      ]);
+
+      first.next({
+        type: HttpEventType.UploadProgress,
+        loaded: 5,
+        total: 10,
+      });
+      expect(component.uploads[1].progress).toBe(50);
+      first.next(new HttpResponse<void>({ status: 204 }));
+      first.complete();
+
+      expect(shareServiceSpy.upload).toHaveBeenCalledTimes(2);
+      expect(shareServiceSpy.content).toHaveBeenCalledWith(
+        'tok',
+        '',
+        undefined,
+      );
+      second.next(new HttpResponse<void>({ status: 204 }));
+      second.complete();
+
+      expect(component.completedUploads).toBe(2);
+      expect(component.uploading).toBeFalse();
+    });
+
+    it('rejects empty and oversized files before sending them', () => {
+      shareServiceSpy.describe.and.returnValue(
+        of({ ...folderShare, mode: 'UPLOAD_ONLY' }),
+      );
+      createComponent();
+      component.ngOnInit();
+      component.unlockFolder();
+
+      component.queueUploads([
+        file('empty.txt', 0),
+        { name: 'huge.bin', size: 26 * 1024 * 1024 } as File,
+      ]);
+
+      expect(shareServiceSpy.upload).not.toHaveBeenCalled();
+      expect(component.uploads.every((u) => u.status === 'failed')).toBeTrue();
+    });
+
+    it('explains a name clash and lets the guest retry', () => {
+      shareServiceSpy.describe.and.returnValue(
+        of({ ...folderShare, mode: 'UPLOAD_ONLY' }),
+      );
+      shareServiceSpy.upload.and.returnValue(
+        throwError(() => ({ status: 409 })),
+      );
+      createComponent();
+      component.ngOnInit();
+      component.unlockFolder();
+
+      component.queueUploads([file('report.pdf')]);
+      expect(component.uploads[0].status).toBe('failed');
+      expect(component.uploads[0].error).toContain('already exists');
+
+      shareServiceSpy.upload.and.returnValue(
+        of(new HttpResponse<void>({ status: 204 })),
+      );
+      component.retryUpload(component.uploads[0]);
+      expect(component.uploads[0].status).toBe('done');
+    });
+
+    it('sends the password with every upload of a protected link', () => {
+      shareServiceSpy.describe.and.returnValue(
+        of({ ...folderShare, mode: 'UPLOAD_ONLY', passwordProtected: true }),
+      );
+      shareServiceSpy.upload.and.returnValue(
+        of(new HttpResponse<void>({ status: 204 })),
+      );
+      createComponent();
+      component.ngOnInit();
+      component.password = 'secret';
+      component.unlockFolder();
+
+      const picked = file('scan.pdf');
+      component.queueUploads([picked]);
+
+      expect(shareServiceSpy.open).toHaveBeenCalledWith('tok', 'secret');
+      expect(shareServiceSpy.upload).toHaveBeenCalledWith(
+        'tok',
+        picked,
+        'secret',
+      );
+    });
+  });
+  describe('editing a shared folder', () => {
+    const allRights = [
+      'VIEW',
+      'DOWNLOAD',
+      'UPLOAD',
+      'CREATE_FOLDER',
+      'RENAME',
+      'REPLACE',
+      'DELETE',
+    ] as PublicShareDto['permissions'];
+
+    function openEditable(): void {
+      shareServiceSpy.describe.and.returnValue(
+        of({ ...folderShare, permissions: allRights }),
+      );
+      shareServiceSpy.content.and.returnValue(of(entries));
+      createComponent();
+      component.ngOnInit();
+      component.unlockFolder();
+    }
+
+    it('puts all seven rights in a disclosure that starts closed', () => {
+      openEditable();
+      fixture.detectChanges();
+
+      const disclosure = fixture.nativeElement.querySelector(
+        'details.share-permissions',
+      ) as HTMLDetailsElement;
+      expect(disclosure.open).toBeFalse();
+      expect(disclosure.querySelectorAll('li').length).toBe(7);
+      expect(disclosure.textContent).toContain('Move items to Trash');
+    });
+
+    it('opens a menu with only the actions that apply to the entry', () => {
+      openEditable();
+      fixture.detectChanges();
+
+      expect(
+        fixture.nativeElement.querySelector(
+          'button[aria-label="Actions for readme.md"]',
+        ),
+      ).not.toBeNull();
+      expect(
+        component.getEntryActions(entries[0]).map(({ label }) => label),
+      ).toEqual(['Rename', 'Move to Trash']);
+      expect(
+        component.getEntryActions(entries[1]).map(({ label }) => label),
+      ).toEqual([
+        'Edit text',
+        'Download',
+        'Rename',
+        'Replace file',
+        'Move to Trash',
+      ]);
+    });
+
+    function openEditor(content: Uint8Array<ArrayBuffer>): void {
+      const body = new Blob([content]);
+      spyOn(body, 'arrayBuffer').and.resolveTo(content.buffer);
+      shareServiceSpy.editSnapshot.and.returnValue(
+        of(
+          new HttpResponse({
+            body,
+            headers: new HttpHeaders({ ETag: '"current"' }),
+          }),
+        ),
+      );
+      component.beginMutation('edit', entries[1]);
+      flushMicrotasks();
+    }
+
+    it('saves an emptied text file with its snapshot revision', fakeAsync(() => {
+      openEditable();
+      openEditor(new TextEncoder().encode('Original'));
+      expect(component.editText).toBe('Original');
+      expect(component.canSubmitMutation).toBeFalse();
+      shareServiceSpy.replaceFile.and.returnValue(of(undefined));
+      component.editText = '';
+      component.submitMutation();
+
+      const [token, path, revision, file] =
+        shareServiceSpy.replaceFile.calls.mostRecent().args;
+      expect([token, path, revision, file.name, file.size]).toEqual([
+        'tok',
+        'readme.md',
+        '"current"',
+        'readme.md',
+        0,
+      ]);
+      expect(component.mutationMessage).toBe('File saved.');
+    }));
+
+    it('keeps unsaved text when a concurrent edit wins', fakeAsync(() => {
+      openEditable();
+      openEditor(new TextEncoder().encode('Original'));
+      shareServiceSpy.replaceFile.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 412 })),
+      );
+      component.editText = 'My draft';
+      component.submitMutation();
+      expect(component.editText).toBe('My draft');
+      expect(component.canSubmitMutation).toBeFalse();
+      expect(component.mutationError).toContain('Copy your draft');
+
+      component.closeMutation();
+      expect(component.confirmDiscard).toBeTrue();
+      expect(component.mutation).not.toBeNull();
+    }));
+
+    it('refuses to open files with invalid UTF-8 bytes', fakeAsync(() => {
+      openEditable();
+      openEditor(new Uint8Array([0xff, 0x00]));
+      expect(component.canSubmitMutation).toBeFalse();
+      expect(component.mutationError).toContain('UTF-8');
+    }));
+
+    it('only offers download for a read-only link', () => {
+      shareServiceSpy.describe.and.returnValue(of(folderShare));
+      shareServiceSpy.content.and.returnValue(of(entries));
+      createComponent();
+      component.ngOnInit();
+
+      expect(component.permissions.map((p) => p.label)).toEqual([
+        'Browse and preview',
+        'Download',
+      ]);
+      expect(component.hasEntryActions(entries[0])).toBeFalse();
+      expect(
+        component.getEntryActions(entries[1]).map(({ label }) => label),
+      ).toEqual(['Download']);
+    });
   });
 });

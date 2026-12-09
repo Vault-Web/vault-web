@@ -1447,6 +1447,8 @@ describe('CloudComponent Secure Send Flow', () => {
       '/doc.pdf',
       60,
       'pass',
+      undefined,
+      undefined,
     );
     expect(component.createdShareUrl).toBe('http://localhost/share/s1');
     expect(component.showCreateShareDialog).toBeFalse();
