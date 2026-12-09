@@ -304,6 +304,10 @@
         - 📄 [cloud.component.scss](frontend/src/app/pages/cloud/cloud.component.scss)
         - 📄 [cloud.component.spec.ts](frontend/src/app/pages/cloud/cloud.component.spec.ts)
         - 📄 [cloud.component.ts](frontend/src/app/pages/cloud/cloud.component.ts)
+        - 📁 **guest-permissions**
+          - 📄 [guest-permissions.component.scss](frontend/src/app/pages/cloud/guest-permissions/guest-permissions.component.scss)
+          - 📄 [guest-permissions.component.spec.ts](frontend/src/app/pages/cloud/guest-permissions/guest-permissions.component.spec.ts)
+          - 📄 [guest-permissions.component.ts](frontend/src/app/pages/cloud/guest-permissions/guest-permissions.component.ts)
         - 📁 **move-to-dialog**
           - 📄 [move-to-dialog.component.html](frontend/src/app/pages/cloud/move-to-dialog/move-to-dialog.component.html)
           - 📄 [move-to-dialog.component.spec.ts](frontend/src/app/pages/cloud/move-to-dialog/move-to-dialog.component.spec.ts)
