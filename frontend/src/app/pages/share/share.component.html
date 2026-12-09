@@ -1,5 +1,8 @@
 <div class="share-page">
-  <div class="share-card" [class.share-card-wide]="isFolder && opened">
+  <div
+    class="share-card"
+    [class.share-card-wide]="isFolder && opened && canView"
+  >
     <div *ngIf="loading" class="share-state text-xxs sm:text-xs" role="status">
       <i class="pi pi-spin pi-spinner"></i>
       Loading share...
@@ -15,26 +18,35 @@
       </p>
     </div>
 
-    <!-- A shared single file, and the password gate of a shared folder. -->
-    <div *ngIf="!loading && share && !(isFolder && opened)">
+    <!-- Single-file links, password gates and file requests. -->
+    <div *ngIf="!loading && share && !(isFolder && opened && canView)">
       <div class="share-centered">
         <div class="share-icon">
-          <i class="pi" [ngClass]="isFolder ? 'pi-folder' : 'pi-file'"></i>
+          <i
+            class="pi"
+            [ngClass]="
+              isFolder ? (canView ? 'pi-folder' : 'pi-inbox') : 'pi-file'
+            "
+          ></i>
         </div>
         <h1 class="share-title share-filename text-sm sm:text-base">
           {{ share.fileName }}
         </h1>
         <p class="share-subtitle text-xxs sm:text-xs">
-          <ng-container *ngIf="!isFolder">
-            {{ formatSize(share.sizeBytes) }}
+          <ng-container *ngIf="!isFolder">{{
+            formatSize(share.sizeBytes)
+          }}</ng-container>
+          <ng-container *ngIf="isFolder && canView">Shared folder</ng-container>
+          <ng-container *ngIf="isFolder && !canView">File request</ng-container>
+          <ng-container *ngIf="share.expiresAt">
+            <span class="share-dot">&middot;</span>
+            available until {{ share.expiresAt | date: "medium" }}
           </ng-container>
-          <ng-container *ngIf="isFolder">Shared folder</ng-container>
-          <span class="share-dot">&middot;</span>
-          available until {{ share.expiresAt | date: "medium" }}
         </p>
+        <ng-container *ngTemplateOutlet="linkPermissions"></ng-container>
       </div>
 
-      <div *ngIf="share.passwordProtected" class="share-field">
+      <div *ngIf="share.passwordProtected && !opened" class="share-field">
         <label for="share-password" class="share-label text-xxs sm:text-xs">
           Password
         </label>
@@ -70,34 +82,50 @@
         </p>
       </div>
 
-      <p-button
-        *ngIf="canPreviewFile"
-        label="Preview"
-        icon="pi pi-eye"
-        styleClass="p-button-outlined w-full justify-center text-xxs sm:text-xs"
-        class="share-file-preview-action"
-        (click)="previewSharedFile()"
-      ></p-button>
+      <div class="share-actions">
+        <p-button
+          *ngIf="canPreviewFile"
+          label="Preview"
+          icon="pi pi-eye"
+          [outlined]="true"
+          styleClass="w-full justify-center text-xxs sm:text-xs"
+          class="share-file-preview-action"
+          (click)="previewSharedFile()"
+        ></p-button>
+        <p-button
+          *ngIf="!isFolder"
+          [label]="downloading ? 'Preparing download...' : 'Download'"
+          icon="pi pi-download"
+          styleClass="w-full justify-center text-xxs sm:text-xs"
+          [loading]="downloading"
+          [disabled]="downloading"
+          (click)="download()"
+        ></p-button>
+        <p-button
+          *ngIf="isFolder && !opened"
+          [label]="
+            browsing
+              ? 'Opening...'
+              : canView
+                ? 'Open folder'
+                : 'Continue to upload'
+          "
+          [icon]="canView ? 'pi pi-folder-open' : 'pi pi-upload'"
+          styleClass="w-full justify-center text-xxs sm:text-xs"
+          [loading]="browsing"
+          [disabled]="browsing"
+          (click)="unlockFolder()"
+        ></p-button>
+      </div>
 
-      <p-button
-        *ngIf="!isFolder"
-        [label]="downloading ? 'Preparing download...' : 'Download'"
-        icon="pi pi-download"
-        styleClass="w-full justify-center text-xxs sm:text-xs"
-        [loading]="downloading"
-        [disabled]="downloading"
-        (click)="download()"
-      ></p-button>
-
-      <p-button
-        *ngIf="isFolder"
-        [label]="browsing ? 'Opening...' : 'Open folder'"
-        icon="pi pi-folder-open"
-        styleClass="w-full justify-center text-xxs sm:text-xs"
-        [loading]="browsing"
-        [disabled]="browsing"
-        (click)="unlockFolder()"
-      ></p-button>
+      <!-- A file request: guests add files but see nothing of the folder. -->
+      <ng-container *ngIf="isUploadOnly && opened">
+        <p class="share-hint share-centered text-xxs sm:text-xs">
+          Files you add go straight to the owner. You cannot see what is already
+          in this folder.
+        </p>
+        <ng-container *ngTemplateOutlet="uploader"></ng-container>
+      </ng-container>
 
       <p
         *ngIf="downloadError && !showPreview"
@@ -109,26 +137,63 @@
     </div>
 
     <!-- The shared folder, once it is open. -->
-    <div *ngIf="!loading && share && isFolder && opened" class="share-browser">
+    <div
+      *ngIf="!loading && share && isFolder && opened && canView"
+      class="share-browser"
+    >
       <div class="share-browser-head">
-        <div>
-          <h1 class="share-title text-sm sm:text-base">{{ share.fileName }}</h1>
+        <div class="min-w-0">
+          <h1 class="share-title share-filename text-sm sm:text-base">
+            {{ share.fileName }}
+          </h1>
           <p class="share-subtitle text-xxs sm:text-xs">
-            Shared folder
-            <span class="share-dot">&middot;</span>
-            available until {{ share.expiresAt | date: "medium" }}
+            <ng-container *ngIf="share.expiresAt">
+              available until {{ share.expiresAt | date: "medium" }}
+            </ng-container>
           </p>
+          <ng-container *ngTemplateOutlet="linkPermissions"></ng-container>
         </div>
-        <p-button
-          [label]="archiving ? 'Preparing ZIP...' : 'Download folder'"
-          icon="pi pi-download"
-          styleClass="p-button-sm text-xxs sm:text-xs"
-          [loading]="archiving"
-          [disabled]="archiving"
-          pTooltip="Download this folder and everything in it as a ZIP"
-          tooltipPosition="left"
-          (click)="downloadCurrentFolder()"
-        ></p-button>
+        <div class="share-head-actions">
+          <p-button
+            *ngIf="canCreateFolder"
+            label="New folder"
+            icon="pi pi-folder-plus"
+            [outlined]="true"
+            styleClass="p-button-sm cloud-accent-btn text-xxs sm:text-xs"
+            (click)="beginMutation('create')"
+          ></p-button>
+          <p-button
+            *ngIf="canUpload"
+            label="Upload"
+            icon="pi pi-upload"
+            [outlined]="true"
+            styleClass="p-button-sm cloud-accent-btn text-xxs sm:text-xs"
+            pTooltip="Add files to this folder (max. 25 MB each). You can also drop them on the list."
+            tooltipPosition="bottom"
+            (click)="toolbarFiles.click()"
+          ></p-button>
+          <input
+            #toolbarFiles
+            type="file"
+            multiple
+            class="sr-only"
+            tabindex="-1"
+            aria-hidden="true"
+            (change)="onFilesPicked(toolbarFiles)"
+          />
+          <p-button
+            *ngIf="canDownload"
+            [label]="archiving ? 'Preparing ZIP...' : 'Download'"
+            icon="pi pi-download"
+            [outlined]="true"
+            styleClass="p-button-sm cloud-accent-btn text-xxs sm:text-xs"
+            [loading]="archiving"
+            [disabled]="archiving"
+            pTooltip="Download this folder as ZIP"
+            tooltipPosition="bottom"
+            (click)="downloadCurrentFolder()"
+          ></p-button>
+        </div>
       </div>
 
       <nav
@@ -148,80 +213,109 @@
         </ng-container>
       </nav>
 
-      <div
-        *ngIf="browsing"
-        class="share-state text-xxs sm:text-xs"
+      <p
+        *ngIf="mutationMessage"
+        class="share-notice text-xxs sm:text-xs"
         role="status"
       >
-        <i class="pi pi-spin pi-spinner"></i> Loading folder...
-      </div>
+        <i class="pi pi-check-circle" aria-hidden="true"></i>
+        {{ mutationMessage }}
+      </p>
+
+      <ng-container *ngIf="canUpload && uploads.length">
+        <ng-container *ngTemplateOutlet="uploadList"></ng-container>
+      </ng-container>
 
       <div
-        *ngIf="!browsing && entries.length === 0"
-        class="share-empty text-xxs sm:text-xs"
+        class="share-table-wrap"
+        [class.drag-over]="dragActive"
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave($event)"
+        (drop)="onDrop($event)"
       >
-        This folder is empty.
-      </div>
+        <div
+          *ngIf="browsing"
+          class="share-state text-xxs sm:text-xs"
+          role="status"
+        >
+          <i class="pi pi-spin pi-spinner"></i> Loading folder...
+        </div>
 
-      <p-table
-        *ngIf="!browsing && entries.length > 0"
-        [value]="entries"
-        styleClass="text-xxs sm:text-xs"
-        [tableStyle]="{ 'min-width': '100%' }"
-      >
-        <ng-template pTemplate="header">
-          <tr>
-            <th>Name</th>
-            <th>Size</th>
-            <th class="share-entry-modified">Modified</th>
-            <th></th>
-          </tr>
-        </ng-template>
-        <ng-template pTemplate="body" let-entry>
-          <tr>
-            <td>
-              <button
-                type="button"
-                class="cloud-entry-btn"
-                (click)="onEntryOpen(entry)"
-              >
-                <span class="cloud-entry-icon" [class.folder]="entry.directory">
-                  <i class="pi" [ngClass]="iconFor(entry)"></i>
-                </span>
-                <span class="cloud-entry-name">{{ entry.name }}</span>
-              </button>
-            </td>
-            <td class="share-muted">
-              {{ entry.directory ? "" : formatSize(entry.size) }}
-            </td>
-            <td class="share-muted share-entry-modified">
-              {{ entry.lastModifiedAt | date: "short" }}
-            </td>
-            <td class="text-right">
-              <p-button
-                *ngIf="!entry.directory"
-                icon="pi pi-download"
-                styleClass="p-button-rounded p-button-text p-button-sm"
-                [loading]="downloadingPath === entry.path"
-                [disabled]="!!downloadingPath"
-                (click)="downloadEntry(entry)"
-                pTooltip="Download this file"
-                tooltipPosition="left"
-                ariaLabel="Download this file"
-              ></p-button>
-              <p-button
-                *ngIf="entry.directory"
-                icon="pi pi-angle-right"
-                styleClass="p-button-rounded p-button-text p-button-sm"
-                (click)="openFolder(entry.path)"
-                pTooltip="Open this folder"
-                tooltipPosition="left"
-                ariaLabel="Open this folder"
-              ></p-button>
-            </td>
-          </tr>
-        </ng-template>
-      </p-table>
+        <div
+          *ngIf="!browsing && entries.length === 0"
+          class="share-empty text-xxs sm:text-xs"
+        >
+          This folder is empty.<ng-container *ngIf="canUpload">
+            Drop files here or use Upload.</ng-container
+          >
+        </div>
+
+        <p-table
+          *ngIf="!browsing && entries.length > 0"
+          [value]="entries"
+          styleClass="share-table text-xxs sm:text-xs"
+          [tableStyle]="{ 'min-width': '100%' }"
+        >
+          <ng-template pTemplate="header">
+            <tr>
+              <th>Name</th>
+              <th class="share-entry-size">Size</th>
+              <th class="share-entry-modified">Modified</th>
+              <th class="text-right">Actions</th>
+            </tr>
+          </ng-template>
+          <ng-template pTemplate="body" let-entry>
+            <tr>
+              <td>
+                <button
+                  type="button"
+                  class="cloud-entry-btn"
+                  [class.share-entry-locked]="!canOpenEntry(entry)"
+                  [disabled]="!canOpenEntry(entry)"
+                  [attr.title]="
+                    canOpenEntry(entry)
+                      ? null
+                      : 'This file cannot be shown in the browser'
+                  "
+                  (click)="onEntryOpen(entry)"
+                >
+                  <span
+                    class="cloud-entry-icon"
+                    [class.folder]="entry.directory"
+                    aria-hidden="true"
+                  >
+                    <i class="pi" [ngClass]="iconFor(entry)"></i>
+                  </span>
+                  <span class="cloud-entry-name">{{ entry.name }}</span>
+                </button>
+              </td>
+              <td class="share-muted share-entry-size">
+                {{ entry.directory ? "" : formatSize(entry.size) }}
+              </td>
+              <td class="share-muted share-entry-modified">
+                {{ entry.lastModifiedAt | date: "short" }}
+              </td>
+              <td>
+                <div class="share-actions-row">
+                  <button
+                    *ngIf="hasEntryActions(entry)"
+                    type="button"
+                    class="share-entry-menu-button"
+                    [attr.aria-label]="'Actions for ' + entry.name"
+                    aria-haspopup="menu"
+                    [attr.aria-expanded]="
+                      entryMenu.visible && activeEntryPath === entry.path
+                    "
+                    (click)="openEntryActions($event, entryMenu, entry)"
+                  >
+                    <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </ng-template>
+        </p-table>
+      </div>
 
       <p
         *ngIf="downloadError && !showPreview"
@@ -232,9 +326,147 @@
       </p>
     </div>
 
-    <p class="share-footer text-xxs">Shared securely with Vault Web</p>
+    <p class="share-footer text-xxs sm:text-xs">
+      Shared securely with Vault Web
+    </p>
   </div>
 </div>
+
+<p-menu
+  #entryMenu
+  [model]="entryActions"
+  [popup]="true"
+  appendTo="body"
+></p-menu>
+
+<ng-template #linkPermissions>
+  <details *ngIf="permissions.length" class="share-permissions">
+    <summary>
+      <i class="pi pi-lock" aria-hidden="true"></i>
+      Link permissions
+      <i class="pi pi-chevron-down permissions-chevron" aria-hidden="true"></i>
+    </summary>
+    <ul>
+      @for (permission of permissions; track permission.label) {
+        <li>
+          <i class="pi" [ngClass]="permission.icon" aria-hidden="true"></i>
+          {{ permission.label }}
+        </li>
+      }
+    </ul>
+  </details>
+</ng-template>
+
+<!-- Drop zone for file requests. -->
+<ng-template #uploader>
+  <label
+    class="share-dropzone text-xxs sm:text-xs"
+    [class.drag-over]="dragActive"
+    (dragover)="onDragOver($event)"
+    (dragleave)="onDragLeave($event)"
+    (drop)="onDrop($event)"
+  >
+    <input
+      #guestFiles
+      type="file"
+      multiple
+      class="sr-only"
+      (change)="onFilesPicked(guestFiles)"
+    />
+    <i class="pi pi-cloud-upload" aria-hidden="true"></i>
+    <span><strong>Drop files here</strong> or click to choose</span>
+    <span class="share-muted">Up to 25 MB per file</span>
+  </label>
+  <ng-container *ngIf="uploads.length">
+    <ng-container *ngTemplateOutlet="uploadList"></ng-container>
+  </ng-container>
+</ng-template>
+
+<!-- Progress of what the guest has sent, above the listing or under the drop zone. -->
+<ng-template #uploadList>
+  <div class="share-uploads text-xxs sm:text-xs">
+    <div class="share-uploads-head">
+      <span> {{ completedUploads }} of {{ uploads.length }} uploaded </span>
+      <button
+        type="button"
+        class="share-text-button"
+        [disabled]="uploading"
+        (click)="clearFinishedUploads()"
+      >
+        Clear
+      </button>
+    </div>
+    <ul aria-live="polite">
+      <li
+        *ngFor="let upload of uploads"
+        class="share-upload-item"
+        [ngClass]="'is-' + upload.status"
+      >
+        <span class="cloud-entry-icon" aria-hidden="true">
+          <i class="pi pi-file"></i>
+        </span>
+        <div class="share-upload-body">
+          <div class="share-upload-line">
+            <span class="share-upload-name">{{ upload.file.name }}</span>
+            <span class="share-upload-size">{{
+              formatSize(upload.file.size)
+            }}</span>
+          </div>
+          <div
+            *ngIf="upload.status === 'uploading' || upload.status === 'queued'"
+            class="share-progress"
+            role="progressbar"
+            [attr.aria-valuenow]="upload.progress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-label]="'Uploading ' + upload.file.name"
+          >
+            <span [style.width.%]="upload.progress"></span>
+          </div>
+          <p *ngIf="upload.status === 'failed'" class="share-upload-error">
+            {{ upload.error }}
+          </p>
+        </div>
+        <span class="share-upload-status">
+          <i
+            *ngIf="upload.status === 'done'"
+            class="pi pi-check-circle"
+            aria-label="Uploaded"
+          ></i>
+          <i
+            *ngIf="upload.status === 'uploading'"
+            class="pi pi-spin pi-spinner"
+            aria-label="Uploading"
+          ></i>
+          <span *ngIf="upload.status === 'queued'" class="share-muted"
+            >Waiting</span
+          >
+          <p-button
+            *ngIf="upload.status === 'failed' && upload.error !== 'Not sent.'"
+            icon="pi pi-refresh"
+            [rounded]="true"
+            [text]="true"
+            size="small"
+            ariaLabel="Retry upload"
+            pTooltip="Retry"
+            tooltipPosition="left"
+            (click)="retryUpload(upload)"
+          ></p-button>
+          <p-button
+            *ngIf="upload.status !== 'uploading'"
+            icon="pi pi-times"
+            [rounded]="true"
+            [text]="true"
+            size="small"
+            severity="secondary"
+            ariaLabel="Remove from list"
+            (click)="dismissUpload(upload)"
+          ></p-button>
+        </span>
+      </li>
+    </ul>
+  </div>
+</ng-template>
 
 <p-dialog
   [visible]="showPreview"
@@ -243,19 +475,18 @@
   [closable]="true"
   [draggable]="false"
   [resizable]="false"
+  [dismissableMask]="true"
   [header]="preview?.name ?? ''"
-  [style]="{ width: '52rem', maxWidth: '95vw' }"
+  styleClass="share-preview-dialog"
+  [style]="{ width: '56rem', maxWidth: '95vw' }"
 >
   <div class="share-preview">
-    <div
-      *ngIf="previewLoading"
-      class="share-state text-xxs sm:text-xs"
-      role="status"
-    >
-      <i class="pi pi-spin pi-spinner"></i> Loading preview...
+    <div *ngIf="previewLoading" class="share-state" role="status">
+      <i class="pi pi-spin pi-spinner"></i> Loading preview…
     </div>
 
     <p *ngIf="previewError" class="share-error" role="alert">
+      <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
       {{ previewError }}
     </p>
 
@@ -263,12 +494,53 @@
       @if (preview.imageUrl; as imageUrl) {
         <!-- Give each object URL its own element and error handler. -->
         @for (url of [imageUrl]; track url) {
-          <img
-            [src]="url"
-            [alt]="preview.name"
-            (error)="onPreviewImageError(url)"
-            class="share-preview-image"
-          />
+          <div class="image-viewer">
+            <div *ngIf="imageSize as size" class="image-viewer-toolbar">
+              <span>{{ size.width }} × {{ size.height }} px</span>
+              <div role="group" aria-label="Image zoom">
+                <button
+                  type="button"
+                  [attr.aria-pressed]="imageZoom === 'fit'"
+                  (click)="imageZoom = 'fit'"
+                >
+                  Fit
+                </button>
+                <button
+                  type="button"
+                  [attr.aria-pressed]="imageZoom === 100"
+                  (click)="imageZoom = 100"
+                >
+                  100%
+                </button>
+                <button
+                  type="button"
+                  [attr.aria-pressed]="imageZoom === 200"
+                  (click)="imageZoom = 200"
+                >
+                  200%
+                </button>
+              </div>
+            </div>
+            <div
+              class="image-viewer-viewport"
+              [class.image-viewer-fit]="imageZoom === 'fit'"
+              [attr.tabindex]="imageZoom === 'fit' ? null : 0"
+              role="region"
+              aria-label="Image preview"
+            >
+              <img
+                #viewedImage
+                [src]="url"
+                [alt]="preview.name"
+                [style.width.px]="previewImageWidth"
+                (load)="onPreviewImageLoad(viewedImage)"
+                (error)="onPreviewImageError(url)"
+                decoding="async"
+                draggable="false"
+                class="share-preview-image"
+              />
+            </div>
+          </div>
         }
       }
       <iframe
@@ -277,11 +549,9 @@
         [title]="preview.name"
         class="share-preview-frame"
       ></iframe>
-      <pre
-        *ngIf="preview.kind === 'text'"
-        class="share-preview-text text-xxs sm:text-xs"
-        >{{ preview.text }}</pre
-      >
+      <pre *ngIf="preview.kind === 'text'" class="share-preview-text">{{
+        preview.text
+      }}</pre>
     </ng-container>
   </div>
   <p *ngIf="downloadError && showPreview" class="share-error" role="alert">
@@ -289,7 +559,7 @@
   </p>
   <ng-template pTemplate="footer">
     <a
-      *ngIf="previewPdfUrl as url"
+      *ngIf="canDownload && previewPdfUrl as url"
       [href]="url"
       target="_blank"
       rel="noopener noreferrer"
@@ -303,12 +573,126 @@
       (click)="closePreview()"
     ></p-button>
     <p-button
+      *ngIf="previewEditableEntry as entry"
+      label="Edit text"
+      ariaLabel="Edit text"
+      icon="pi pi-file-edit"
+      styleClass="p-button-sm text-xxs sm:text-xs"
+      (click)="editPreview(entry)"
+    ></p-button>
+    <p-button
+      *ngIf="canDownload"
       label="Download"
       icon="pi pi-download"
       styleClass="p-button-sm text-xxs sm:text-xs"
       [loading]="downloading || !!downloadingPath"
       [disabled]="downloading || !!downloadingPath"
       (click)="downloadPreviewed()"
+    ></p-button>
+  </ng-template>
+</p-dialog>
+
+<p-dialog
+  [visible]="!!mutation"
+  (visibleChange)="!$event && closeMutation()"
+  [modal]="true"
+  [closable]="!mutationLoading && !editDirty"
+  [closeOnEscape]="!mutationLoading && !editDirty"
+  [draggable]="false"
+  [resizable]="false"
+  [focusOnShow]="false"
+  [header]="mutation ? mutationLabels[mutation.type] : ''"
+  [style]="{
+    width: mutation?.type === 'edit' ? '52rem' : '29rem',
+    maxWidth: '95vw',
+  }"
+>
+  <div *ngIf="mutation as current" class="guest-mutation text-xxs sm:text-xs">
+    <ng-container
+      *ngIf="current.type === 'create' || current.type === 'rename'"
+    >
+      <label for="guest-item-name">{{
+        current.type === "create" ? "Folder name" : "New name"
+      }}</label>
+      <input
+        id="guest-item-name"
+        pInputText
+        maxlength="255"
+        [(ngModel)]="mutationName"
+        (keyup.enter)="submitMutation()"
+        [disabled]="mutationLoading"
+      />
+    </ng-container>
+    <ng-container *ngIf="current.type === 'replace'">
+      <p>
+        The contents of <strong>{{ current.entry?.name }}</strong> will be
+        replaced.
+      </p>
+      <label for="guest-replacement">Replacement file</label>
+      <input
+        id="guest-replacement"
+        type="file"
+        #replacement
+        (change)="setReplacementFile(replacement)"
+        [disabled]="mutationLoading"
+      />
+    </ng-container>
+    <ng-container *ngIf="current.type === 'edit'">
+      <label for="guest-editor">{{ current.entry?.name }}</label>
+      <p *ngIf="mutationLoading && !replacementRevision" role="status">
+        Loading file…
+      </p>
+      <textarea
+        *ngIf="replacementRevision || editDirty"
+        id="guest-editor"
+        class="guest-editor"
+        [(ngModel)]="editText"
+        [readOnly]="mutationLoading"
+        maxlength="1048576"
+        rows="14"
+        wrap="off"
+        spellcheck="false"
+      ></textarea>
+      <p *ngIf="editTooLarge" class="share-error" role="alert">
+        This draft is larger than 1 MiB.
+      </p>
+      <p *ngIf="confirmDiscard" role="status">Discard your unsaved changes?</p>
+    </ng-container>
+    <p *ngIf="current.type === 'trash'">
+      Move <strong>{{ current.entry?.name }}</strong> to the owner’s Trash? The
+      owner can restore it.
+    </p>
+    <p *ngIf="mutationError" class="share-error" role="alert">
+      {{ mutationError }}
+    </p>
+  </div>
+  <ng-template pTemplate="footer">
+    <p-button
+      [label]="confirmDiscard ? 'Discard changes' : 'Cancel'"
+      styleClass="p-button-text p-button-sm text-xxs sm:text-xs"
+      [disabled]="mutationLoading"
+      (click)="closeMutation()"
+    ></p-button>
+    <p-button
+      *ngIf="confirmDiscard"
+      label="Keep editing"
+      styleClass="p-button-sm text-xxs sm:text-xs"
+      (click)="confirmDiscard = false"
+    ></p-button>
+    <p-button
+      *ngIf="!confirmDiscard && mutation as current"
+      [label]="
+        current.type === 'edit' ? 'Save changes' : mutationLabels[current.type]
+      "
+      [ariaLabel]="
+        current.type === 'edit' ? 'Save changes' : mutationLabels[current.type]
+      "
+      [icon]="current.type === 'edit' ? 'pi pi-check' : undefined"
+      styleClass="p-button-sm text-xxs sm:text-xs"
+      [severity]="current.type === 'trash' ? 'danger' : 'primary'"
+      [loading]="mutationLoading"
+      [disabled]="!canSubmitMutation"
+      (click)="submitMutation()"
     ></p-button>
   </ng-template>
 </p-dialog>

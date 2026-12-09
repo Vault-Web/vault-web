@@ -1,14 +1,23 @@
+import { GuestPermissionsComponent } from '../guest-permissions/guest-permissions.component';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { DialogModule } from 'primeng/dialog';
 import { TableModule } from 'primeng/table';
 import { TooltipModule } from 'primeng/tooltip';
 import { finalize } from 'rxjs';
 import { ResourceShareDto } from '../../../models/dtos/ResourceShareDto';
-import { SecureSendLinkDto } from '../../../models/dtos/SecureSendLinkDto';
+import {
+  allowsGuestChanges,
+  effectiveGuestPermissions,
+  GuestPermission,
+  GuestShareEvent,
+  SecureSendLinkDto,
+  guestAccessSummary,
+} from '../../../models/dtos/SecureSendLinkDto';
 import { CloudService } from '../../../services/cloud.service';
 import { ResourceShareService } from '../../../services/resource-share.service';
 import { UiToastService } from '../../../core/services/ui-toast.service';
@@ -25,10 +34,12 @@ type ShareView = 'sent' | 'links';
   selector: 'app-shared-links',
   standalone: true,
   imports: [
+    GuestPermissionsComponent,
     CommonModule,
     TableModule,
     ButtonModule,
     ConfirmDialogModule,
+    DialogModule,
     TooltipModule,
   ],
   providers: [ConfirmationService],
@@ -40,6 +51,123 @@ export class SharedLinksComponent implements OnInit {
 
   sent: ResourceShareDto[] = [];
   links: SecureSendLinkDto[] = [];
+
+  activityLink: SecureSendLinkDto | null = null;
+  activityEvents: GuestShareEvent[] = [];
+  activityLoading = false;
+  activityError = false;
+  private activityRequest = 0;
+  readonly activityLabels = {
+    OPENED: 'Opened the link',
+    DOWNLOADED: 'Requested a download',
+    UPLOADED: 'Added a file',
+    FOLDER_CREATED: 'Created a folder',
+    RENAMED: 'Renamed an item',
+    REPLACED: 'Updated file contents',
+    DELETED: 'Moved an item to Trash',
+  };
+  readonly activityIcons = {
+    OPENED: 'pi-eye',
+    DOWNLOADED: 'pi-download',
+    UPLOADED: 'pi-upload',
+    FOLDER_CREATED: 'pi-folder-plus',
+    RENAMED: 'pi-pencil',
+    REPLACED: 'pi-file-edit',
+    DELETED: 'pi-trash',
+  };
+
+  guestAccessLabel(link: SecureSendLinkDto): string {
+    return guestAccessSummary(link).label;
+  }
+
+  guestAccessIcon(link: SecureSendLinkDto): string {
+    return guestAccessSummary(link).icon;
+  }
+
+  /** Links that let strangers change the folder get a stronger badge. */
+  guestCanChange(link: SecureSendLinkDto): boolean {
+    return guestAccessSummary(link).writes;
+  }
+
+  writeBlockedReason(link: SecureSendLinkDto): string | null {
+    return link.expiresAt
+      ? null
+      : 'Guest changes require a link with an expiry date.';
+  }
+
+  editingLink: SecureSendLinkDto | null = null;
+  pendingPermissions: GuestPermission[] = [];
+  savingPermissions = false;
+  permissionsError = '';
+
+  get permissionsNeedExpiry(): boolean {
+    return Boolean(
+      this.editingLink &&
+      !this.editingLink.expiresAt &&
+      allowsGuestChanges(this.pendingPermissions),
+    );
+  }
+
+  editGuestPermissions(link: SecureSendLinkDto): void {
+    this.editingLink = link;
+    this.pendingPermissions = effectiveGuestPermissions(link);
+    this.permissionsError = '';
+  }
+
+  saveGuestPermissions(): void {
+    const link = this.editingLink;
+    if (
+      !link ||
+      this.savingPermissions ||
+      this.permissionsNeedExpiry ||
+      !this.pendingPermissions.length
+    )
+      return;
+    const permissions = [...this.pendingPermissions];
+    this.savingPermissions = true;
+    this.permissionsError = '';
+    this.cloudService
+      .updateGuestSharePermissions(link.id, permissions)
+      .pipe(finalize(() => (this.savingPermissions = false)))
+      .subscribe({
+        next: () => {
+          link.permissions = permissions;
+          this.editingLink = null;
+          this.toast.success(
+            'Guest permissions saved',
+            'The existing link now uses these permissions.',
+          );
+        },
+        error: () =>
+          (this.permissionsError =
+            'Could not save guest permissions. Please try again.'),
+      });
+  }
+
+  showActivity(link: SecureSendLinkDto): void {
+    const request = ++this.activityRequest;
+    this.activityLink = link;
+    this.activityLoading = true;
+    this.activityError = false;
+    this.activityEvents = [];
+    this.cloudService.getGuestShareActivity(link.id).subscribe({
+      next: (events) => {
+        if (request !== this.activityRequest) return;
+        this.activityEvents = events;
+        this.activityLoading = false;
+      },
+      error: () => {
+        if (request !== this.activityRequest) return;
+        this.activityError = true;
+        this.activityLoading = false;
+      },
+    });
+  }
+
+  closeActivity(): void {
+    this.activityRequest++;
+    this.activityLink = null;
+  }
 
   loading = true;
   error?: string;
@@ -75,6 +203,7 @@ export class SharedLinksComponent implements OnInit {
 
   switchView(view: ShareView): void {
     this.view = view;
+    this.closeActivity();
   }
 
   goToCloud(): void {
@@ -256,6 +385,7 @@ export class SharedLinksComponent implements OnInit {
       .subscribe({
         next: () => {
           this.links = this.links.filter((l) => l.id !== link.id);
+          if (this.activityLink?.id === link.id) this.closeActivity();
           this.toast.success(
             'Link deleted',
             `The share link for "${link.fileName}" has been removed.`,

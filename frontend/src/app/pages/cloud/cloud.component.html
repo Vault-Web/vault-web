@@ -1122,56 +1122,64 @@
     [closable]="true"
     [draggable]="false"
     [resizable]="false"
-    header="Create Secure Send Link"
+    [header]="selectedShareIsFolder ? 'Share folder' : 'Share file'"
     styleClass="cloud-dialog"
-    [style]="{ width: '28rem', maxWidth: '95vw' }"
+    [style]="{
+      width: selectedShareIsFolder ? '32rem' : '28rem',
+      maxWidth: '95vw',
+    }"
   >
     <div class="cloud-dialog-body" *ngIf="selectedFileForShare">
-      <p class="text-xxs sm:text-xs cloud-muted mb-3">
-        Create an expiring link to share
-        <strong>{{ selectedFileForShare.name }}</strong> safely.
+      <p class="text-xs cloud-muted mb-4 [overflow-wrap:anywhere]">
+        <strong>{{ selectedFileForShare.name }}</strong>
+        <span class="block mt-1"
+          >Anyone with the link can open it without an account.</span
+        >
       </p>
 
-      <p
+      <app-guest-permissions
         *ngIf="selectedShareIsFolder"
-        class="text-xxs sm:text-xs cloud-muted mb-3"
-      >
-        Anyone with this link can browse the folder, preview and download what
-        is inside it, and take the whole folder as a ZIP. Nothing outside it is
-        reachable, and nobody can change anything.
-      </p>
+        [permissions]="guestSharePermissions"
+        (permissionsChange)="updateGuestSharePermissions($event)"
+      ></app-guest-permissions>
 
-      <div class="field mb-3">
-        <label
-          for="shareExpiry"
-          class="text-xxs sm:text-xs font-semibold block mb-1"
-          >Expiration Period</label
-        >
-        <select
-          id="shareExpiry"
-          [(ngModel)]="shareExpiryMinutes"
-          class="p-inputtext p-component text-xxs sm:text-xs w-full"
-        >
-          <option *ngFor="let opt of expiryOptions" [value]="opt.value">
-            {{ opt.label }}
-          </option>
-        </select>
-      </div>
+      <div class="grid grid-cols-1 gap-3 mt-4 sm:grid-cols-2">
+        <div class="field">
+          <label
+            for="shareExpiry"
+            class="text-xxs sm:text-xs font-semibold block mb-1"
+            >Expires after</label
+          >
+          <select
+            id="shareExpiry"
+            [(ngModel)]="shareExpiryMinutes"
+            class="p-inputtext p-component text-xxs sm:text-xs w-full"
+          >
+            <option
+              *ngFor="let opt of expiryOptions"
+              [value]="opt.value"
+              [disabled]="requiresShareExpiry && opt.value === 0"
+            >
+              {{ opt.label }}
+            </option>
+          </select>
+        </div>
 
-      <div class="field mb-3">
-        <label
-          for="sharePass"
-          class="text-xxs sm:text-xs font-semibold block mb-1"
-          >Password Protection (Optional)</label
-        >
-        <input
-          id="sharePass"
-          type="password"
-          pInputText
-          [(ngModel)]="sharePassword"
-          placeholder="Leave empty for public access"
-          class="w-full text-xxs sm:text-xs"
-        />
+        <div class="field">
+          <label
+            for="sharePass"
+            class="text-xxs sm:text-xs font-semibold block mb-1"
+            >Link password (optional)</label
+          >
+          <input
+            id="sharePass"
+            type="password"
+            pInputText
+            [(ngModel)]="sharePassword"
+            autocomplete="new-password"
+            class="w-full text-xxs sm:text-xs"
+          />
+        </div>
       </div>
     </div>
     <ng-template pTemplate="footer">
@@ -1184,6 +1192,7 @@
         label="Create Link"
         icon="pi pi-check"
         [loading]="creatingShareLink"
+        [disabled]="selectedShareIsFolder && !guestSharePermissions.length"
         styleClass="p-button-sm text-xxs sm:text-xs"
         (click)="submitCreateShareLink()"
       ></p-button>

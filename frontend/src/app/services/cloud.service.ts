@@ -16,6 +16,9 @@ import { FileChecksumDto } from '../models/dtos/FileChecksumDto';
 import {
   SecureSendLinkDto,
   CreateSecureSendRequestDto,
+  GuestShareEvent,
+  GuestPermission,
+  GuestShareMode,
 } from '../models/dtos/SecureSendLinkDto';
 import { environment } from '../../environments/environment';
 import {
@@ -24,6 +27,9 @@ import {
 } from '../core/interceptors/token.interceptor';
 
 interface RawSecureSendResponse {
+  permissions?: GuestPermission[];
+  mode?: GuestShareMode;
+  resourceType?: SecureSendLinkDto['resourceType'];
   requiresNewLink?: boolean;
   id?: string;
   linkId?: string;
@@ -368,6 +374,8 @@ export class CloudService {
     filePath: string,
     expiryMinutes: number | null = 1440,
     password?: string,
+    mode?: GuestShareMode,
+    permissions?: GuestPermission[],
   ): Observable<SecureSendLinkDto> {
     const normPath = this.normalizePath(filePath);
     const expiresAt =
@@ -377,6 +385,8 @@ export class CloudService {
     const payload: CreateSecureSendRequestDto = {
       filePath: normPath,
       expiresAt,
+      mode,
+      permissions,
       password: password && password.trim() ? password.trim() : undefined,
     };
 
@@ -397,6 +407,28 @@ export class CloudService {
             : [],
         ),
       );
+  }
+
+  updateGuestSharePermissions(
+    id: string,
+    permissions: GuestPermission[],
+  ): Observable<void> {
+    return this.http.patch<void>(
+      `${this.apiUrl}/secure-sends/${encodeURIComponent(id)}/permissions`,
+      { permissions },
+      {
+        context: new HttpContext().set(SKIP_GLOBAL_ERROR_PAGE, true),
+      },
+    );
+  }
+
+  getGuestShareActivity(id: string): Observable<GuestShareEvent[]> {
+    return this.http.get<GuestShareEvent[]>(
+      `${this.apiUrl}/secure-sends/${encodeURIComponent(id)}/activity`,
+      {
+        context: new HttpContext().set(SKIP_GLOBAL_ERROR_PAGE, true),
+      },
+    );
   }
 
   revokeSecureSendLink(id: string): Observable<void> {
@@ -443,6 +475,9 @@ export class CloudService {
       id,
       filePath: rawPath,
       fileName,
+      resourceType: res?.resourceType,
+      mode: res?.mode,
+      permissions: res?.permissions,
       shareUrl,
       token,
       expiresAt: res?.expiresAt ?? null,

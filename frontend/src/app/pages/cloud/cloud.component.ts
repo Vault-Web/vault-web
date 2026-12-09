@@ -1,3 +1,4 @@
+import { GuestPermissionsComponent } from './guest-permissions/guest-permissions.component';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -31,6 +32,10 @@ import { SearchResultDto } from '../../models/dtos/SearchResultDto';
 import { ScanJobDto } from '../../models/dtos/ScanJobDto';
 import { FileScanResultDto } from '../../models/dtos/FileScanResultDto';
 import { FileChecksumDto } from '../../models/dtos/FileChecksumDto';
+import {
+  allowsGuestChanges,
+  GuestPermission,
+} from '../../models/dtos/SecureSendLinkDto';
 import {
   CloudMediaPreview,
   CloudService,
@@ -136,6 +141,7 @@ export interface CloudResourceLocation {
   selector: 'app-cloud',
   standalone: true,
   imports: [
+    GuestPermissionsComponent,
     CommonModule,
     FormsModule,
     TableModule,
@@ -198,6 +204,17 @@ export class CloudComponent implements OnInit, OnDestroy {
   selectedShareIsFolder = false;
   shareExpiryMinutes = 1440;
   sharePassword = '';
+  guestSharePermissions: GuestPermission[] = ['VIEW', 'DOWNLOAD'];
+  get requiresShareExpiry(): boolean {
+    return allowsGuestChanges(this.guestSharePermissions);
+  }
+
+  updateGuestSharePermissions(permissions: GuestPermission[]): void {
+    this.guestSharePermissions = permissions;
+    if (this.requiresShareExpiry && Number(this.shareExpiryMinutes) === 0) {
+      this.shareExpiryMinutes = 1440;
+    }
+  }
   createdShareUrl = '';
   creatingShareLink = false;
   showShareWithMemberDialog = false;
@@ -2261,11 +2278,16 @@ export class CloudComponent implements OnInit, OnDestroy {
     this.selectedShareIsFolder = isFolder;
     this.shareExpiryMinutes = 1440;
     this.sharePassword = '';
+    this.updateGuestSharePermissions(['VIEW', 'DOWNLOAD']);
     this.showCreateShareDialog = true;
   }
 
   submitCreateShareLink() {
-    if (!this.selectedFileForShare) return;
+    if (
+      !this.selectedFileForShare ||
+      (this.selectedShareIsFolder && !this.guestSharePermissions.length)
+    )
+      return;
 
     this.creatingShareLink = true;
     const { path, name } = this.selectedFileForShare;
@@ -2277,6 +2299,8 @@ export class CloudComponent implements OnInit, OnDestroy {
         path,
         neverExpires ? null : expiryMinutes,
         this.sharePassword,
+        undefined,
+        this.selectedShareIsFolder ? this.guestSharePermissions : undefined,
       )
       .pipe(finalize(() => (this.creatingShareLink = false)))
       .subscribe({

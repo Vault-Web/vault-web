@@ -151,6 +151,19 @@
               tooltipPosition="top"
             ></i>
             {{ link.fileName }}
+            <div *ngIf="link.resourceType === 'FOLDER'" class="mt-1">
+              <span
+                class="guest-access-pill"
+                [class.is-edit]="guestCanChange(link)"
+              >
+                <i
+                  class="pi"
+                  [ngClass]="guestAccessIcon(link)"
+                  aria-hidden="true"
+                ></i>
+                {{ guestAccessLabel(link) }}
+              </span>
+            </div>
           </td>
           <td class="shared-muted">{{ link.createdAt | date: "medium" }}</td>
           <td class="shared-muted">
@@ -183,6 +196,23 @@
           </td>
           <td>
             <div class="shared-actions">
+              <p-button
+                *ngIf="link.resourceType === 'FOLDER' && !link.requiresNewLink"
+                icon="pi pi-user-edit"
+                styleClass="p-button-text p-button-sm"
+                [ariaLabel]="'Change guest access for ' + link.fileName"
+                pTooltip="Change access"
+                tooltipPosition="top"
+                (click)="editGuestPermissions(link)"
+              ></p-button>
+              <p-button
+                icon="pi pi-history"
+                styleClass="p-button-text p-button-sm"
+                [ariaLabel]="'Guest activity for ' + link.fileName"
+                pTooltip="Guest activity"
+                tooltipPosition="top"
+                (click)="showActivity(link)"
+              ></p-button>
               <p-button
                 *ngIf="link.isRevoked && !link.requiresNewLink"
                 label="Reactivate"
@@ -237,6 +267,97 @@
       </ng-template>
     </p-table>
 
+    <p-dialog
+      [visible]="!!activityLink"
+      (visibleChange)="$event || closeActivity()"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [dismissableMask]="true"
+      styleClass="guest-activity-dialog"
+      [style]="{ width: '30rem', maxWidth: '95vw' }"
+    >
+      <ng-template pTemplate="header">
+        <div class="guest-activity-header" *ngIf="activityLink as link">
+          <span class="guest-activity-header-icon" aria-hidden="true">
+            <i class="pi pi-history"></i>
+          </span>
+          <div class="min-w-0">
+            <h2>Guest activity</h2>
+            <p class="shared-muted break-all">
+              {{ link.fileName }} · {{ guestAccessLabel(link) }}
+            </p>
+          </div>
+        </div>
+      </ng-template>
+
+      <div class="guest-activity-body">
+        <div *ngIf="activityLoading" class="guest-activity-state" role="status">
+          <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+          Loading activity…
+        </div>
+        <div
+          *ngIf="!activityLoading && activityError"
+          class="guest-activity-state is-error"
+          role="alert"
+        >
+          <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+          Activity could not be loaded.
+        </div>
+        <div
+          *ngIf="!activityLoading && !activityError && !activityEvents.length"
+          class="guest-activity-state"
+        >
+          <i class="pi pi-inbox" aria-hidden="true"></i>
+          No guest has used this link yet.
+        </div>
+
+        <ol class="guest-activity-events" *ngIf="activityEvents.length">
+          <li
+            *ngFor="let event of activityEvents"
+            [ngClass]="'is-' + event.action.toLowerCase()"
+          >
+            <span class="guest-activity-dot" aria-hidden="true">
+              <i class="pi" [ngClass]="activityIcons[event.action]"></i>
+            </span>
+            <div class="guest-activity-text">
+              <span class="guest-activity-title">{{
+                activityLabels[event.action]
+              }}</span>
+              <span *ngIf="event.fileName" class="guest-activity-file">{{
+                event.fileName
+              }}</span>
+              <time
+                class="guest-activity-time"
+                [attr.datetime]="event.occurredAt"
+                [title]="event.occurredAt | date: 'medium'"
+                >{{ event.occurredAt | date: "MMM d, HH:mm" }}</time
+              >
+            </div>
+          </li>
+        </ol>
+        <p class="guest-activity-footnote">
+          Guests are anonymous. Activity is kept for 30 days.
+        </p>
+      </div>
+
+      <ng-template pTemplate="footer">
+        <p-button
+          label="Refresh"
+          icon="pi pi-refresh"
+          [text]="true"
+          size="small"
+          [disabled]="activityLoading"
+          (click)="activityLink && showActivity(activityLink)"
+        ></p-button>
+        <p-button
+          label="Close"
+          size="small"
+          (click)="closeActivity()"
+        ></p-button>
+      </ng-template>
+    </p-dialog>
+
     <p class="shared-hint text-xxs sm:text-xs">
       A public link is only shown once, right after you create it. Vault Web
       stores just a hash of it, so a lost link cannot be looked up again — share
@@ -244,3 +365,44 @@
     </p>
   </section>
 </div>
+
+<p-dialog
+  [visible]="!!editingLink"
+  (visibleChange)="!$event && (editingLink = null)"
+  [modal]="true"
+  [closable]="!savingPermissions"
+  [closeOnEscape]="!savingPermissions"
+  header="Guest permissions"
+  [style]="{ width: '32rem', maxWidth: '95vw' }"
+>
+  <div *ngIf="editingLink as link">
+    <p class="shared-muted mb-3 text-xxs sm:text-xs [overflow-wrap:anywhere]">
+      Changes apply right away to the existing link for
+      <strong>{{ link.fileName }}</strong
+      >. Guests keep the same URL.
+    </p>
+    <app-guest-permissions
+      [(permissions)]="pendingPermissions"
+      [disabled]="savingPermissions"
+      [writeBlockedReason]="writeBlockedReason(link)"
+    ></app-guest-permissions>
+    <p *ngIf="permissionsError" class="guest-permissions-error" role="alert">
+      <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+      {{ permissionsError }}
+    </p>
+  </div>
+  <ng-template pTemplate="footer">
+    <p-button
+      label="Cancel"
+      [outlined]="true"
+      [disabled]="savingPermissions"
+      (click)="editingLink = null"
+    ></p-button>
+    <p-button
+      label="Save"
+      [loading]="savingPermissions"
+      [disabled]="permissionsNeedExpiry || !pendingPermissions.length"
+      (click)="saveGuestPermissions()"
+    ></p-button>
+  </ng-template>
+</p-dialog>

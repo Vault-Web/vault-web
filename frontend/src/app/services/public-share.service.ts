@@ -1,5 +1,6 @@
 import {
   HttpClient,
+  HttpEvent,
   HttpHeaders,
   HttpParams,
   HttpResponse,
@@ -29,6 +30,117 @@ export class PublicShareService {
   describe(token: string): Observable<PublicShareDto> {
     return this.http.get<PublicShareDto>(
       `${this.baseUrl}/${encodeURIComponent(token)}/meta`,
+    );
+  }
+
+  open(token: string, password?: string): Observable<void> {
+    return this.http.post<void>(
+      `${this.baseUrl}/${encodeURIComponent(token)}/open`,
+      {},
+      {
+        headers: this.passwordHeader(password),
+      },
+    );
+  }
+
+  /** Adds one file to a folder link. Emits progress events so the page can show a bar. */
+  upload(
+    token: string,
+    file: File,
+    password?: string,
+    path = '',
+  ): Observable<HttpEvent<void>> {
+    const form = new FormData();
+    form.set('file', file);
+    return this.http.post<void>(
+      `${this.baseUrl}/${encodeURIComponent(token)}/upload`,
+      form,
+      {
+        headers: this.passwordHeader(password),
+        params: this.pathParam(path),
+        observe: 'events',
+        reportProgress: true,
+      },
+    );
+  }
+
+  createFolder(
+    token: string,
+    path: string,
+    name: string,
+    password?: string,
+  ): Observable<void> {
+    return this.http.post<void>(
+      `${this.baseUrl}/${encodeURIComponent(token)}/folder`,
+      null,
+      {
+        headers: this.passwordHeader(password),
+        params: this.pathParam(path).set('name', name),
+      },
+    );
+  }
+
+  renameEntry(
+    token: string,
+    path: string,
+    name: string,
+    password?: string,
+  ): Observable<void> {
+    return this.http.patch<void>(
+      `${this.baseUrl}/${encodeURIComponent(token)}/entry`,
+      null,
+      {
+        headers: this.passwordHeader(password),
+        params: this.pathParam(path).set('name', name),
+      },
+    );
+  }
+
+  trashEntry(token: string, path: string, password?: string): Observable<void> {
+    return this.http.delete<void>(
+      `${this.baseUrl}/${encodeURIComponent(token)}/entry`,
+      {
+        headers: this.passwordHeader(password),
+        params: this.pathParam(path),
+      },
+    );
+  }
+
+  revision(
+    token: string,
+    path: string,
+    password?: string,
+  ): Observable<HttpResponse<void>> {
+    return this.http.get<void>(
+      `${this.baseUrl}/${encodeURIComponent(token)}/revision`,
+      {
+        headers: this.passwordHeader(password),
+        params: this.pathParam(path),
+        observe: 'response',
+      },
+    );
+  }
+
+  replaceFile(
+    token: string,
+    path: string,
+    revision: string,
+    file: File,
+    password?: string,
+  ): Observable<void> {
+    const form = new FormData();
+    form.set('file', file);
+    const headers = (this.passwordHeader(password) ?? new HttpHeaders()).set(
+      'If-Match',
+      revision,
+    );
+    return this.http.put<void>(
+      `${this.baseUrl}/${encodeURIComponent(token)}/file`,
+      form,
+      {
+        headers,
+        params: this.pathParam(path),
+      },
     );
   }
 
@@ -77,6 +189,20 @@ export class PublicShareService {
       headers: this.passwordHeader(password),
       params: this.pathParam(path),
       responseType: 'blob',
+    });
+  }
+
+  /** Loads both the contents and the revision used to save edits. */
+  editSnapshot(
+    token: string,
+    path: string,
+    password?: string,
+  ): Observable<HttpResponse<Blob>> {
+    return this.http.get(`${this.baseUrl}/${encodeURIComponent(token)}/view`, {
+      headers: this.passwordHeader(password),
+      params: this.pathParam(path),
+      responseType: 'blob',
+      observe: 'response',
     });
   }
 

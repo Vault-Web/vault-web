@@ -1,6 +1,9 @@
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { ResourceShareDto } from '../../../models/dtos/ResourceShareDto';
-import { SecureSendLinkDto } from '../../../models/dtos/SecureSendLinkDto';
+import {
+  GuestShareEvent,
+  SecureSendLinkDto,
+} from '../../../models/dtos/SecureSendLinkDto';
 import { SharedLinksComponent } from './shared-links.component';
 
 /**
@@ -14,6 +17,7 @@ describe('SharedLinksComponent', () => {
     listSecureSendLinks: () => unknown;
     revokeSecureSendLink: (id: string) => unknown;
     reactivateSecureSendLink: (id: string) => unknown;
+    getGuestShareActivity: (id: string) => unknown;
   }>;
   let shareMock: jasmine.SpyObj<{
     listOwned: () => unknown;
@@ -58,6 +62,7 @@ describe('SharedLinksComponent', () => {
       'listSecureSendLinks',
       'revokeSecureSendLink',
       'reactivateSecureSendLink',
+      'getGuestShareActivity',
     ]);
     shareMock = jasmine.createSpyObj('ResourceShareService', [
       'listOwned',
@@ -226,5 +231,41 @@ describe('SharedLinksComponent', () => {
       'Revocation failed',
       'Access was not changed.',
     );
+  });
+  it('shows guest activity for one link and ignores a late answer for another', () => {
+    const late = new Subject<GuestShareEvent[]>();
+    const events: GuestShareEvent[] = [
+      {
+        action: 'UPLOADED',
+        fileName: 'scan.pdf',
+        occurredAt: '2026-12-01T10:00:00Z',
+      },
+    ];
+    cloudMock.getGuestShareActivity.and.returnValues(late, of(events));
+    const other = { ...link, id: 'link2', mode: 'UPLOAD_ONLY' as const };
+
+    component.showActivity(link);
+    component.showActivity(other);
+    late.next([]);
+
+    expect(component.activityLink).toBe(other);
+    expect(component.activityEvents).toEqual(events);
+    expect(component.activityLoading).toBeFalse();
+    expect(component.guestAccessLabel(other)).toBe('Upload only');
+    expect(component.guestAccessIcon(other)).toBe('pi-inbox');
+
+    component.closeActivity();
+    expect(component.activityLink).toBeNull();
+  });
+
+  it('reports activity that cannot be loaded', () => {
+    cloudMock.getGuestShareActivity.and.returnValue(
+      throwError(() => new Error('down')),
+    );
+
+    component.showActivity(link);
+
+    expect(component.activityError).toBeTrue();
+    expect(component.activityLoading).toBeFalse();
   });
 });
