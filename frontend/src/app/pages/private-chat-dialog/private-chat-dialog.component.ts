@@ -30,6 +30,7 @@ import { GroupService } from '../../services/group.service';
 import { UserService } from '../../services/user.service';
 import { GroupDto } from '../../models/dtos/GroupDto';
 import { UserDto } from '../../models/dtos/UserDto';
+import { ChatMessageReactionDto } from '../../models/dtos/ChatMessageReactionDto';
 import { CHAT_STICKERS, ChatSticker, findChatSticker } from './chat-reactions';
 
 import { EmojiPickerComponent } from './emoji-picker/emoji-picker.component';
@@ -80,6 +81,29 @@ type ParsedDecryptedMessageBody = {
   clientTimestamp: string | null;
 };
 
+export interface ReactionGroupView {
+  emoji: string;
+  reactionKey: string;
+  users: string[];
+  reactedByCurrentUser: boolean;
+}
+
+interface ChatMessageView {
+  id?: number;
+  kind: 'text' | 'sticker';
+  content: string;
+  stickerId?: string;
+  stickerSrc?: string;
+  stickerLabel?: string;
+  senderUsername?: string;
+  privateChatId?: number;
+  groupId?: number | null;
+  timestamp: string;
+  clientMessageId?: string;
+  deleted?: boolean;
+  reactionGroups?: ReactionGroupView[];
+}
+
 @Component({
   selector: 'app-private-chat-dialog',
   standalone: true,
@@ -106,6 +130,11 @@ export class PrivateChatDialogComponent
   private devices: DeviceDto[] = [];
   private lastDevicesRefreshAt = 0;
   private readonly devicesCacheTtlMs = 15000;
+
+  readonly quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+  activeReactionMessageKey: string | null = null;
+  isReactionFullPickerOpen = false;
+  private reactionSub?: Subscription;
 
   @ViewChild('messageContainer') messageContainer!: ElementRef<HTMLDivElement>;
   @ViewChild('messageInput') messageInput?: ElementRef<HTMLInputElement>;
@@ -159,7 +188,6 @@ export class PrivateChatDialogComponent
       this.loadGroupDetails();
     }
     this.loadMessages();
-
     this.messageSub = this.subscribeToActiveMessages();
     this.deletedMessageSub = this.subscribeToActiveDeletedMessages();
     this.chatErrorSub = this.wsService
@@ -173,7 +201,7 @@ export class PrivateChatDialogComponent
       () => this.removeStaleTypingUsers(),
       2000,
     );
-
+    this.reactionSub = this.subscribeToActiveReactions();
     void this.initializeE2ee();
   }
 
@@ -184,8 +212,25 @@ export class PrivateChatDialogComponent
     this.chatErrorSub?.unsubscribe();
     this.typingIndicatorSub?.unsubscribe();
     this.clearTypingTimers();
+    this.reactionSub?.unsubscribe();
   }
+  private subscribeToActiveReactions(): Subscription {
+    if (this.isGroupChat && this.groupId) {
+      return this.wsService
+        .subscribeToGroupReactions(this.groupId)
+        .subscribe((event) => {
+          if (event.groupId === this.groupId) {
+            void this.handleReactionEvent(event);
+          }
+        });
+    }
 
+    return this.wsService.subscribeToPrivateReactions().subscribe((event) => {
+      if (event.privateChatId === this.privateChatId) {
+        void this.handleReactionEvent(event);
+      }
+    });
+  }
   get chatTitle(): string {
     return this.isGroupChat ? this.username : `Chat with ${this.username}`;
   }
@@ -479,8 +524,10 @@ export class PrivateChatDialogComponent
         ? 'Unable to decrypt message'
         : 'Encrypted message';
     }
+    const reactionGroups = await this.decryptReactions(message.reactions ?? []);
 
     return {
+      id: message.id,
       kind: stickerSrc ? kind : 'text',
       content,
       stickerId,
@@ -491,6 +538,7 @@ export class PrivateChatDialogComponent
       groupId: message.groupId || undefined,
       timestamp,
       clientMessageId: message.clientMessageId,
+      reactionGroups,
     };
   }
 
@@ -542,6 +590,58 @@ export class PrivateChatDialogComponent
       kind: 'text',
       text: plaintext,
     });
+  }
+
+  private async decryptReactions(
+    reactions: ChatMessageReactionDto[],
+  ): Promise<ReactionGroupView[]> {
+    const groups = new Map<string, ReactionGroupView>();
+    for (const reaction of reactions) {
+      if (!reaction.e2eePayload || !reaction.reactionKey) {
+        continue;
+      }
+      const decrypted = await this.e2eeService.decryptPayload(
+        reaction.e2eePayload,
+      );
+      if (!decrypted) {
+        continue;
+      }
+      let emoji: string | null = null;
+      try {
+        const parsed = JSON.parse(decrypted) as {
+          type?: string;
+          emoji?: string;
+        };
+        if (parsed.type === 'reaction' && typeof parsed.emoji === 'string') {
+          emoji = parsed.emoji;
+        }
+      } catch {
+        continue;
+      }
+
+      if (!emoji) {
+        continue;
+      }
+
+      const sender = reaction.senderUsername ?? '';
+      const existing = groups.get(reaction.reactionKey);
+      if (existing) {
+        if (sender && !existing.users.includes(sender)) {
+          existing.users.push(sender);
+          if (sender === this.currentUsername) {
+            existing.reactedByCurrentUser = true;
+          }
+        }
+      } else {
+        groups.set(reaction.reactionKey, {
+          emoji,
+          reactionKey: reaction.reactionKey,
+          users: sender ? [sender] : [],
+          reactedByCurrentUser: !!sender && sender === this.currentUsername,
+        });
+      }
+    }
+    return Array.from(groups.values());
   }
 
   private async sendEncryptedStickerMessage(
@@ -1125,5 +1225,190 @@ export class PrivateChatDialogComponent
         );
       },
     });
+  }
+
+  /*methods related to the emoji-reaction inside chat/*group, chat/*private  */
+  getMessageReactionKey(msg: ChatMessageView): string {
+    if (msg.id != null) {
+      return `id:${msg.id}`;
+    }
+    if (msg.clientMessageId) {
+      return `cid:${msg.clientMessageId}`;
+    }
+    return `ts:${msg.timestamp}:${msg.senderUsername ?? ''}`;
+  }
+
+  toggleReactionMenu(msg: ChatMessageView): void {
+    const key = this.getMessageReactionKey(msg);
+    if (this.activeReactionMessageKey === key) {
+      this.closeMessageReactionMenu();
+    } else {
+      this.activeReactionMessageKey = key;
+      this.isReactionFullPickerOpen = false;
+    }
+  }
+
+  openFullReactionPicker(): void {
+    this.isReactionFullPickerOpen = !this.isReactionFullPickerOpen;
+  }
+
+  closeMessageReactionMenu(): void {
+    this.activeReactionMessageKey = null;
+    this.isReactionFullPickerOpen = false;
+  }
+
+  async toggleReaction(msg: ChatMessageView, emoji: string): Promise<void> {
+    if (msg.deleted || (msg.id == null && !msg.clientMessageId)) {
+      return;
+    }
+
+    const messageTargetKey = String(msg.id ?? msg.clientMessageId);
+    const reactionKey = await this.e2eeService.computeReactionKey(
+      messageTargetKey,
+      emoji,
+    );
+    const existing = (msg.reactionGroups ?? []).find(
+      (g) => g.emoji === emoji && g.reactedByCurrentUser,
+    );
+
+    if (existing) {
+      const sent = this.wsService.sendReaction({
+        messageId: msg.id,
+        clientMessageId: msg.clientMessageId,
+        action: 'REMOVE',
+        reactionKey: existing.reactionKey,
+      });
+      if (!sent) {
+        this.toast.error(
+          'Reaction not removed',
+          'Connection unavailable. Please try again.',
+        );
+      }
+      this.closeMessageReactionMenu();
+      return;
+    }
+
+    try {
+      await this.e2eeService.ensureDeviceRegistered();
+      this.devices = await this.fetchDevices();
+      if (!this.devices.length) {
+        this.devices = await this.fetchDevices(true);
+      }
+      if (!this.devices.length) {
+        this.toast.error(
+          'Reaction not sent',
+          'No recipient devices available for encryption.',
+        );
+        return;
+      }
+
+      const payload = await this.e2eeService.encryptForDevices(
+        JSON.stringify({ v: 1, type: 'reaction', emoji }),
+        this.devices,
+      );
+
+      const sent = this.wsService.sendReaction({
+        messageId: msg.id,
+        clientMessageId: msg.clientMessageId,
+        action: 'ADD',
+        reactionKey,
+        e2eePayload: JSON.stringify(payload),
+        senderDeviceId: payload.senderDeviceId,
+      });
+      if (!sent) {
+        this.toast.error(
+          'Reaction not sent',
+          'Connection unavailable. Please try again.',
+        );
+      }
+    } catch (error) {
+      console.error('Failed to send encrypted reaction', error);
+      this.toast.error('Reaction failed', 'Could not encrypt reaction.');
+    } finally {
+      this.closeMessageReactionMenu();
+    }
+  }
+
+  private async handleReactionEvent(
+    event: ChatMessageReactionDto,
+  ): Promise<void> {
+    const target = this.messages.find(
+      (m) =>
+        (event.messageId != null && m.id === event.messageId) ||
+        (!!event.clientMessageId &&
+          m.clientMessageId === event.clientMessageId),
+    );
+    if (!target || !event.reactionKey || !event.senderUsername) {
+      return;
+    }
+
+    const groups = [...(target.reactionGroups ?? [])];
+    const idx = groups.findIndex((g) => g.reactionKey === event.reactionKey);
+
+    if (event.action === 'REMOVE') {
+      if (idx === -1) {
+        return;
+      }
+      const updatedUsers = groups[idx].users.filter(
+        (u) => u !== event.senderUsername,
+      );
+      if (updatedUsers.length === 0) {
+        groups.splice(idx, 1);
+      } else {
+        groups[idx] = {
+          ...groups[idx],
+          users: updatedUsers,
+          reactedByCurrentUser: updatedUsers.includes(
+            this.currentUsername ?? '',
+          ),
+        };
+      }
+      target.reactionGroups = groups;
+      return;
+    }
+
+    if (!event.e2eePayload) {
+      return;
+    }
+    const decrypted = await this.e2eeService.decryptPayload(event.e2eePayload);
+    if (!decrypted) {
+      return;
+    }
+    let emoji: string | null = null;
+    try {
+      const parsed = JSON.parse(decrypted) as { type?: string; emoji?: string };
+      if (parsed.type === 'reaction' && typeof parsed.emoji === 'string') {
+        emoji = parsed.emoji;
+      }
+    } catch {
+      return;
+    }
+    if (!emoji) {
+      return;
+    }
+
+    const emojiIdx =
+      idx >= 0 ? idx : groups.findIndex((g) => g.emoji === emoji);
+
+    if (emojiIdx >= 0) {
+      if (!groups[emojiIdx].users.includes(event.senderUsername)) {
+        const updatedUsers = [...groups[emojiIdx].users, event.senderUsername];
+        groups[emojiIdx] = {
+          ...groups[emojiIdx],
+          users: updatedUsers,
+          reactedByCurrentUser: updatedUsers.includes(
+            this.currentUsername ?? '',
+          ),
+        };
+      }
+    } else {
+      groups.push({
+        emoji,
+        reactionKey: event.reactionKey,
+        users: [event.senderUsername],
+        reactedByCurrentUser: event.senderUsername === this.currentUsername,
+      });
+    }
+    target.reactionGroups = groups;
   }
 }

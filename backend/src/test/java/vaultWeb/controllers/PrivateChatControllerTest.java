@@ -1,21 +1,22 @@
 package vaultWeb.controllers;
 
+import java.util.List;
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import static org.mockito.ArgumentMatchers.any;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
-import java.util.List;
-import java.util.Optional;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
+
 import vaultWeb.dtos.ChatMessageDto;
 import vaultWeb.dtos.DeviceDto;
 import vaultWeb.exceptions.UnauthorizedException;
@@ -135,8 +136,7 @@ class PrivateChatControllerTest {
     dto.setPrivateChatId(7L);
     dto.setSenderUsername("alice");
     dto.setE2eePayload("{\"v\":1}");
-    when(chatService.toDto(message)).thenReturn(dto);
-
+    when(chatService.toDtosWithReactions(List.of(message))).thenReturn(List.of(dto));
     List<ChatMessageDto> response =
         privateChatController.getPrivateChatMessages(7L, authentication);
 

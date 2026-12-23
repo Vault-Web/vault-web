@@ -1,5 +1,6 @@
 package vaultWeb.dtos;
 
+import java.util.List;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -11,6 +12,8 @@ import vaultWeb.models.enums.MessageType;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ChatMessageDto {
+  private Long id;
+  private List<ChatMessageReactionDto> reactions=List.of();
   private String content;
   private String timestamp;
   private Long groupId;

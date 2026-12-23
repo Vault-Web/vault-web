@@ -5,11 +5,13 @@ import {
   TestBed,
   discardPeriodicTasks,
   fakeAsync,
+  flushMicrotasks,
   tick,
 } from '@angular/core/testing';
 import { of, Subject } from 'rxjs';
 import { UiToastService } from '../../core/services/ui-toast.service';
 import { ChatMessageDto } from '../../models/dtos/ChatMessageDto';
+import { ChatMessageReactionDto } from '../../models/dtos/ChatMessageReactionDto';
 import { ChatMessageDeletedDto } from '../../models/dtos/ChatMessageDeletedDto';
 import { ChatErrorDto } from '../../models/dtos/ChatErrorDto';
 import { TypingIndicatorDto } from '../../models/dtos/TypingIndicatorDto';
@@ -18,7 +20,10 @@ import { E2eeService } from '../../services/e2ee.service';
 import { GroupChatService } from '../../services/group-chat.service';
 import { PrivateChatService } from '../../services/private-chat.service';
 import { WebSocketService } from '../../services/web-socket.service';
-import { PrivateChatDialogComponent } from './private-chat-dialog.component';
+import {
+  PrivateChatDialogComponent,
+  ReactionGroupView,
+} from './private-chat-dialog.component';
 import { GroupService } from '../../services/group.service';
 import { UserService } from '../../services/user.service';
 import { By } from '@angular/platform-browser';
@@ -43,6 +48,9 @@ describe('PrivateChatDialogComponent typing indicators', () => {
       'subscribeToDeletedGroupMessages',
       'sendDeleteMessage',
       'subscribeToChatErrors',
+      'subscribeToPrivateReactions',
+      'subscribeToGroupReactions',
+      'sendReaction',
     ]);
     wsService.subscribeToPrivateMessages.and.returnValue(of<ChatMessageDto>());
     wsService.subscribeToGroupMessages.and.returnValue(of<ChatMessageDto>());
@@ -61,6 +69,13 @@ describe('PrivateChatDialogComponent typing indicators', () => {
     wsService.sendGroupMessage.and.returnValue(true);
     wsService.sendDeleteMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
+    wsService.subscribeToPrivateReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.subscribeToGroupReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.sendReaction.and.returnValue(true);
 
     const chatService = jasmine.createSpyObj<PrivateChatService>(
       'PrivateChatService',
@@ -183,6 +198,9 @@ describe('PrivateChatDialogComponent formatMessage', () => {
         'subscribeToDeletedGroupMessages',
         'sendDeleteMessage',
         'subscribeToChatErrors',
+        'subscribeToPrivateReactions',
+        'subscribeToGroupReactions',
+        'sendReaction',
       ],
     );
     wsService.subscribeToPrivateMessages.and.returnValue(of<ChatMessageDto>());
@@ -202,6 +220,13 @@ describe('PrivateChatDialogComponent formatMessage', () => {
     wsService.sendGroupMessage.and.returnValue(true);
     wsService.sendDeleteMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
+    wsService.subscribeToPrivateReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.subscribeToGroupReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.sendReaction.and.returnValue(true);
 
     const chatService = jasmine.createSpyObj<PrivateChatService>(
       'PrivateChatService',
@@ -365,6 +390,9 @@ describe('PrivateChatDialogComponent duplicate message detection', () => {
       'subscribeToDeletedGroupMessages',
       'sendDeleteMessage',
       'subscribeToChatErrors',
+      'subscribeToPrivateReactions',
+      'subscribeToGroupReactions',
+      'sendReaction',
     ]);
     wsService.subscribeToPrivateMessages.and.returnValue(
       privateMessages.asObservable(),
@@ -387,6 +415,13 @@ describe('PrivateChatDialogComponent duplicate message detection', () => {
     wsService.sendGroupMessage.and.returnValue(true);
     wsService.sendDeleteMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
+    wsService.subscribeToPrivateReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.subscribeToGroupReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.sendReaction.and.returnValue(true);
 
     const chatService = jasmine.createSpyObj<PrivateChatService>(
       'PrivateChatService',
@@ -605,6 +640,9 @@ describe('PrivateChatDialogComponent message deletion', () => {
       'subscribeToDeletedGroupMessages',
       'sendDeleteMessage',
       'subscribeToChatErrors',
+      'subscribeToPrivateReactions',
+      'subscribeToGroupReactions',
+      'sendReaction',
     ]);
     wsService.subscribeToPrivateMessages.and.returnValue(of<ChatMessageDto>());
     wsService.subscribeToGroupMessages.and.returnValue(of<ChatMessageDto>());
@@ -623,6 +661,13 @@ describe('PrivateChatDialogComponent message deletion', () => {
     wsService.sendGroupMessage.and.returnValue(true);
     wsService.sendDeleteMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(chatErrors.asObservable());
+    wsService.subscribeToPrivateReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.subscribeToGroupReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.sendReaction.and.returnValue(true);
 
     const chatService = jasmine.createSpyObj<PrivateChatService>(
       'PrivateChatService',
@@ -835,6 +880,9 @@ describe('PrivateChatDialogComponent emoji picker', () => {
         'subscribeToDeletedGroupMessages',
         'sendDeleteMessage',
         'subscribeToChatErrors',
+        'subscribeToPrivateReactions',
+        'subscribeToGroupReactions',
+        'sendReaction',
       ],
     );
     wsService.subscribeToPrivateMessages.and.returnValue(of<ChatMessageDto>());
@@ -854,6 +902,13 @@ describe('PrivateChatDialogComponent emoji picker', () => {
     wsService.sendGroupMessage.and.returnValue(true);
     wsService.sendDeleteMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
+    wsService.subscribeToPrivateReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.subscribeToGroupReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.sendReaction.and.returnValue(true);
 
     const chatService = jasmine.createSpyObj<PrivateChatService>(
       'PrivateChatService',
@@ -1080,6 +1135,9 @@ describe('PrivateChatDialogComponent day separators', () => {
         'subscribeToDeletedGroupMessages',
         'sendDeleteMessage',
         'subscribeToChatErrors',
+        'subscribeToPrivateReactions',
+        'subscribeToGroupReactions',
+        'sendReaction',
       ],
     );
     wsService.subscribeToPrivateMessages.and.returnValue(of<ChatMessageDto>());
@@ -1099,6 +1157,13 @@ describe('PrivateChatDialogComponent day separators', () => {
     wsService.sendGroupMessage.and.returnValue(true);
     wsService.sendDeleteMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
+    wsService.subscribeToPrivateReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.subscribeToGroupReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.sendReaction.and.returnValue(true);
 
     const chatService = jasmine.createSpyObj<PrivateChatService>(
       'PrivateChatService',
@@ -1207,5 +1272,244 @@ describe('PrivateChatDialogComponent day separators', () => {
     expect(() => component.showDaySeparator(0)).not.toThrow();
     expect(component.showDaySeparator(0)).toBeFalse();
     expect(() => component.daySeparatorLabel('not-a-date')).not.toThrow();
+  });
+});
+
+describe('PrivateChatDialogComponent emoji reactions', () => {
+  let fixture: ComponentFixture<PrivateChatDialogComponent>;
+  let component: PrivateChatDialogComponent;
+  let privateReactions: Subject<ChatMessageReactionDto>;
+  let wsService: jasmine.SpyObj<WebSocketService>;
+  let e2eeService: jasmine.SpyObj<E2eeService>;
+
+  beforeEach(async () => {
+    privateReactions = new Subject<ChatMessageReactionDto>();
+    wsService = jasmine.createSpyObj<WebSocketService>('WebSocketService', [
+      'subscribeToPrivateMessages',
+      'subscribeToTypingIndicators',
+      'sendTypingIndicator',
+      'ensureConnected',
+      'sendPrivateMessage',
+      'sendGroupMessage',
+      'subscribeToGroupMessages',
+      'subscribeToDeletedPrivateMessages',
+      'subscribeToDeletedGroupMessages',
+      'sendDeleteMessage',
+      'subscribeToChatErrors',
+      'subscribeToPrivateReactions',
+      'subscribeToGroupReactions',
+      'sendReaction',
+    ]);
+    wsService.subscribeToPrivateMessages.and.returnValue(of<ChatMessageDto>());
+    wsService.subscribeToGroupMessages.and.returnValue(of<ChatMessageDto>());
+    wsService.subscribeToDeletedPrivateMessages.and.returnValue(
+      of<ChatMessageDeletedDto>(),
+    );
+    wsService.subscribeToDeletedGroupMessages.and.returnValue(
+      of<ChatMessageDeletedDto>(),
+    );
+    wsService.subscribeToTypingIndicators.and.returnValue(
+      of<TypingIndicatorDto>(),
+    );
+    wsService.sendTypingIndicator.and.returnValue(true);
+    wsService.ensureConnected.and.resolveTo(true);
+    wsService.sendPrivateMessage.and.returnValue(true);
+    wsService.sendGroupMessage.and.returnValue(true);
+    wsService.sendDeleteMessage.and.returnValue(true);
+    wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
+    wsService.subscribeToPrivateReactions.and.returnValue(
+      privateReactions.asObservable(),
+    );
+    wsService.subscribeToGroupReactions.and.returnValue(
+      of<ChatMessageReactionDto>(),
+    );
+    wsService.sendReaction.and.returnValue(true);
+
+    const chatService = jasmine.createSpyObj<PrivateChatService>(
+      'PrivateChatService',
+      ['getMessages', 'getDevices'],
+    );
+    chatService.getMessages.and.returnValue(of([]));
+    chatService.getDevices.and.returnValue(
+      of<DeviceDto[]>([
+        {
+          id: 1,
+          deviceId: 'dev-alice',
+          publicKeyJwk: '{}',
+        } as unknown as DeviceDto,
+      ]),
+    );
+
+    const groupChatService = jasmine.createSpyObj<GroupChatService>(
+      'GroupChatService',
+      ['getMessages', 'getDevices'],
+    );
+    groupChatService.getMessages.and.returnValue(of([]));
+    groupChatService.getDevices.and.returnValue(of<DeviceDto[]>([]));
+
+    e2eeService = jasmine.createSpyObj<E2eeService>('E2eeService', [
+      'ensureDeviceRegistered',
+      'encryptForDevices',
+      'decryptPayload',
+      'computeReactionKey',
+    ]);
+    e2eeService.ensureDeviceRegistered.and.resolveTo();
+    e2eeService.computeReactionKey.and.resolveTo('rk-thumbs-up');
+    e2eeService.encryptForDevices.and.resolveTo({
+      v: 1,
+      senderDeviceId: 'dev-alice',
+      senderPublicKey: { kty: 'EC' },
+      recipients: {},
+    });
+    e2eeService.decryptPayload.and.resolveTo(
+      JSON.stringify({ v: 1, type: 'reaction', emoji: '👍' }),
+    );
+
+    const toast = jasmine.createSpyObj<UiToastService>('UiToastService', [
+      'error',
+      'warn',
+    ]);
+    const groupService = jasmine.createSpyObj<GroupService>('GroupService', [
+      'getGroupDetails',
+    ]);
+    const userService = jasmine.createSpyObj<UserService>('UserService', [
+      'getProfilePictureUrl',
+    ]);
+
+    await TestBed.configureTestingModule({
+      imports: [PrivateChatDialogComponent],
+      providers: [
+        { provide: WebSocketService, useValue: wsService },
+        { provide: PrivateChatService, useValue: chatService },
+        { provide: GroupChatService, useValue: groupChatService },
+        { provide: E2eeService, useValue: e2eeService },
+        { provide: UiToastService, useValue: toast },
+        { provide: GroupService, useValue: groupService },
+        { provide: UserService, useValue: userService },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(PrivateChatDialogComponent);
+    component = fixture.componentInstance;
+    component.username = 'bob';
+    component.currentUsername = 'alice';
+    component.privateChatId = 10;
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+  });
+
+  it('renders live ADD and REMOVE reaction events without duplicating and preserves other users reactions', fakeAsync(() => {
+    component.messages = [
+      {
+        id: 42,
+        kind: 'text',
+        content: 'hello',
+        senderUsername: 'bob',
+        privateChatId: 10,
+        timestamp: '2026-12-24T00:00:00Z',
+        clientMessageId: 'cid-42',
+      },
+    ];
+    fixture.detectChanges();
+
+    privateReactions.next({
+      messageId: 42,
+      privateChatId: 10,
+      senderUsername: 'bob',
+      action: 'ADD',
+      reactionKey: 'rk-thumbs-up',
+      e2eePayload: '{}',
+    });
+    flushMicrotasks();
+
+    // Repeated delivery from bob must not duplicate
+    privateReactions.next({
+      messageId: 42,
+      privateChatId: 10,
+      senderUsername: 'bob',
+      action: 'ADD',
+      reactionKey: 'rk-thumbs-up',
+      e2eePayload: '{}',
+    });
+    flushMicrotasks();
+
+    // Alice also reacts
+    privateReactions.next({
+      messageId: 42,
+      privateChatId: 10,
+      senderUsername: 'alice',
+      action: 'ADD',
+      reactionKey: 'rk-thumbs-up',
+      e2eePayload: '{}',
+    });
+    flushMicrotasks();
+    fixture.detectChanges();
+
+    let pills = fixture.nativeElement.querySelectorAll('.reaction-pill');
+    expect(pills.length).toBe(1);
+    expect(pills[0].textContent).toContain('👍');
+    expect(pills[0].textContent).toContain('2');
+    expect(pills[0].getAttribute('aria-label')).toContain(
+      'remove your reaction',
+    );
+
+    // Alice removes her own reaction; bob's remains
+    privateReactions.next({
+      messageId: 42,
+      privateChatId: 10,
+      senderUsername: 'alice',
+      action: 'REMOVE',
+      reactionKey: 'rk-thumbs-up',
+    });
+    flushMicrotasks();
+    fixture.detectChanges();
+
+    pills = fixture.nativeElement.querySelectorAll('.reaction-pill');
+    expect(pills.length).toBe(1);
+    expect(pills[0].textContent).toContain('1');
+  }));
+
+  it('sends ADD when not yet reacted and REMOVE when clicking an existing reaction', async () => {
+    const msg = {
+      id: 99,
+      kind: 'text' as const,
+      content: 'hi',
+      senderUsername: 'bob',
+      privateChatId: 10,
+      timestamp: '2026-12-24T00:00:00Z',
+      clientMessageId: 'cid-99',
+      reactionGroups: [] as ReactionGroupView[],
+    };
+    component.messages = [msg];
+
+    await component.toggleReaction(msg, '👍');
+    expect(wsService.sendReaction).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        messageId: 99,
+        action: 'ADD',
+        reactionKey: 'rk-thumbs-up',
+      }),
+    );
+
+    msg.reactionGroups = [
+      {
+        emoji: '👍',
+        reactionKey: 'rk-thumbs-up',
+        users: ['alice'],
+        reactedByCurrentUser: true,
+      },
+    ];
+
+    await component.toggleReaction(msg, '👍');
+    expect(wsService.sendReaction).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        messageId: 99,
+        action: 'REMOVE',
+        reactionKey: 'rk-thumbs-up',
+      }),
+    );
   });
 });
