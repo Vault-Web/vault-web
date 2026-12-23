@@ -1,6 +1,6 @@
 package vaultWeb.models.enums;
 
-public enum  ReactionAction {
-    ADD,
-    REMOVE
+public enum ReactionAction {
+  ADD,
+  REMOVE
 }

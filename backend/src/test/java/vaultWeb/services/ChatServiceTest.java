@@ -1,26 +1,25 @@
 package vaultWeb.services;
 
-import java.util.List;
-import java.util.Optional;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import static org.mockito.ArgumentMatchers.any;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 import jakarta.persistence.EntityNotFoundException;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 import vaultWeb.dtos.ChatMessageDto;
 import vaultWeb.dtos.ChatMessageReactionDto;
 import vaultWeb.dtos.PollResponseDto;
@@ -46,33 +45,26 @@ import vaultWeb.repositories.UserRepository;
 @ExtendWith(MockitoExtension.class)
 class ChatServiceTest {
   private static final String SENDER_DEVICE_ID = "dev-1";
-  private static final String VALID_E2EE_PAYLOAD = "{\"v\":1,\"senderDeviceId\":\"dev-1\",\"senderPublicKey\":{\"kty\":\"EC\",\"crv\":\"P-256\","
-      + "\"x\":\"abc\",\"y\":\"def\"},\"recipients\":{\"dev-2\":{\"iv\":\"aXY=\","
-      + "\"salt\":\"c2FsdA==\",\"ciphertext\":\"Y2lwaGVy\"}}}";
+  private static final String VALID_E2EE_PAYLOAD =
+      "{\"v\":1,\"senderDeviceId\":\"dev-1\",\"senderPublicKey\":{\"kty\":\"EC\",\"crv\":\"P-256\","
+          + "\"x\":\"abc\",\"y\":\"def\"},\"recipients\":{\"dev-2\":{\"iv\":\"aXY=\","
+          + "\"salt\":\"c2FsdA==\",\"ciphertext\":\"Y2lwaGVy\"}}}";
 
-  @Mock
-  private ChatMessageRepository chatMessageRepository;
+  @Mock private ChatMessageRepository chatMessageRepository;
 
-  @Mock
-  private UserRepository userRepository;
+  @Mock private UserRepository userRepository;
 
-  @Mock
-  private GroupRepository groupRepository;
+  @Mock private GroupRepository groupRepository;
 
-  @Mock
-  private PrivateChatRepository privateChatRepository;
+  @Mock private PrivateChatRepository privateChatRepository;
 
-  @Mock
-  private PollService pollService;
+  @Mock private PollService pollService;
 
-  @Mock
-  private ChatMessageReactionRepository chatMessageReactionRepository;
+  @Mock private ChatMessageReactionRepository chatMessageReactionRepository;
 
-  @Mock
-  private GroupMemberRepository groupMemberRepository;
+  @Mock private GroupMemberRepository groupMemberRepository;
 
-  @InjectMocks
-  private ChatService chatService;
+  @InjectMocks private ChatService chatService;
 
   private User createUser(Long id, String username) {
     User user = new User();
@@ -576,15 +568,16 @@ class ChatServiceTest {
     message.setSender(sender);
     message.setGroup(group);
 
-    ChatMessageReaction existing = ChatMessageReaction.builder()
-        .id(1L)
-        .message(message)
-        .user(sender)
-        .reactionKey("rk-thumbs-up")
-        .e2eePayload(VALID_E2EE_PAYLOAD)
-        .senderDeviceId(SENDER_DEVICE_ID)
-        .createdAt(java.time.Instant.parse("2026-04-01T10:00:00Z"))
-        .build();
+    ChatMessageReaction existing =
+        ChatMessageReaction.builder()
+            .id(1L)
+            .message(message)
+            .user(sender)
+            .reactionKey("rk-thumbs-up")
+            .e2eePayload(VALID_E2EE_PAYLOAD)
+            .senderDeviceId(SENDER_DEVICE_ID)
+            .createdAt(java.time.Instant.parse("2026-04-01T10:00:00Z"))
+            .build();
 
     ChatMessageReactionDto dto = new ChatMessageReactionDto();
     dto.setMessageId(50L);
@@ -597,7 +590,7 @@ class ChatServiceTest {
     when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "alice")).thenReturn(true);
     when(userRepository.findByUsername("alice")).thenReturn(Optional.of(sender));
     when(chatMessageReactionRepository.findByMessageIdAndUserIdAndReactionKey(
-        50L, 1L, "rk-thumbs-up"))
+            50L, 1L, "rk-thumbs-up"))
         .thenReturn(Optional.of(existing));
 
     ChatMessageReactionDto result = chatService.applyReaction(dto, "alice");

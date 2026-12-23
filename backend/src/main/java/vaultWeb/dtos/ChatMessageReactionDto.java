@@ -18,7 +18,11 @@ public class ChatMessageReactionDto {
   private Long privateChatId;
   private String senderUsername;
   @NotNull private ReactionAction action;
-  @NotBlank @Size(max = 64) private String reactionKey;
+
+  @NotBlank
+  @Size(max = 64)
+  private String reactionKey;
+
   private String e2eePayload;
   private String senderDeviceId;
   private String createdAt;

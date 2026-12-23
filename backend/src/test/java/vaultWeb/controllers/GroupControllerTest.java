@@ -1,27 +1,26 @@
 package vaultWeb.controllers;
 
-import java.util.List;
-import java.util.Optional;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-
 import vaultWeb.dtos.ChatMessageDto;
 import vaultWeb.dtos.DeviceDto;
 import vaultWeb.dtos.GroupDto;
@@ -46,21 +45,14 @@ import vaultWeb.services.auth.AuthService;
 @ExtendWith(MockitoExtension.class)
 class GroupControllerTest {
 
-  @Mock
-  private GroupService groupService;
-  @Mock
-  private ChatService chatService;
-  @Mock
-  private AuthService authService;
-  @Mock
-  private GroupMemberRepository groupMemberRepository;
-  @Mock
-  private DeviceRepository deviceRepository;
-  @Mock
-  private ChatMessageRepository chatMessageRepository;
+  @Mock private GroupService groupService;
+  @Mock private ChatService chatService;
+  @Mock private AuthService authService;
+  @Mock private GroupMemberRepository groupMemberRepository;
+  @Mock private DeviceRepository deviceRepository;
+  @Mock private ChatMessageRepository chatMessageRepository;
 
-  @InjectMocks
-  private GroupController groupController;
+  @InjectMocks private GroupController groupController;
 
   // ============================================================================
   // Test Data Helper Methods
@@ -69,7 +61,7 @@ class GroupControllerTest {
   /**
    * Creates a test User object with the given ID and username.
    *
-   * @param id       the user ID
+   * @param id the user ID
    * @param username the username
    * @return a User object for testing
    */
@@ -84,7 +76,7 @@ class GroupControllerTest {
   /**
    * Creates a test Group object with the given ID and name.
    *
-   * @param id   the group ID
+   * @param id the group ID
    * @param name the group name
    * @return a Group object for testing
    */
@@ -100,9 +92,9 @@ class GroupControllerTest {
   /**
    * Creates a test GroupDto object.
    *
-   * @param name        the group name
+   * @param name the group name
    * @param description the description
-   * @param isPublic    whether the group is public
+   * @param isPublic whether the group is public
    * @return a GroupDto for testing
    */
   private GroupDto createTestGroupDto(String name, String description, Boolean isPublic) {
@@ -187,11 +179,12 @@ class GroupControllerTest {
   @Test
   void shouldGetGroupMembersSuccessfully() {
     Group group = createTestGroup(1L, "Group 1");
-    List<User> expectedMembers = List.of(createTestUser(1L, "User 1"), createTestUser(2L, "User 2"));
+    List<User> expectedMembers =
+        List.of(createTestUser(1L, "User 1"), createTestUser(2L, "User 2"));
 
     when(groupService.getGroupById(1L)).thenReturn(Optional.of(group));
-    List<GroupMember> memberships = expectedMembers.stream().map(user -> new GroupMember(group, user, Role.USER))
-        .toList();
+    List<GroupMember> memberships =
+        expectedMembers.stream().map(user -> new GroupMember(group, user, Role.USER)).toList();
 
     when(groupService.getMembers(group)).thenReturn(expectedMembers);
 
@@ -232,8 +225,8 @@ class GroupControllerTest {
     when(authService.getCurrentUser()).thenReturn(currentUser);
     when(groupMemberRepository.findByGroupIdAndUserId(10L, 1L))
         .thenReturn(Optional.of(mock(GroupMember.class)));
-    List<GroupMember> memberships = expectedMembers.stream().map(user -> new GroupMember(group, user, Role.USER))
-        .toList();
+    List<GroupMember> memberships =
+        expectedMembers.stream().map(user -> new GroupMember(group, user, Role.USER)).toList();
 
     when(groupService.getMembers(group)).thenReturn(expectedMembers);
 
@@ -461,7 +454,8 @@ class GroupControllerTest {
     when(chatMessageRepository.findByGroupIdAndDeletedFalseOrderByTimestampAsc(10L))
         .thenReturn(List.of(message));
 
-    ResponseEntity<List<ChatMessageDto>> response = groupController.getGroupMessages(10L, authentication);
+    ResponseEntity<List<ChatMessageDto>> response =
+        groupController.getGroupMessages(10L, authentication);
 
     assertEquals(HttpStatus.OK, response.getStatusCode());
     assertEquals(1, response.getBody().size());

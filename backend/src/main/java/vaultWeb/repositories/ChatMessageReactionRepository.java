@@ -8,13 +8,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import vaultWeb.models.ChatMessageReaction;
 
-/* Batch-load reactions with their user 
-  and message to avoid N+1 queries when 
-  loading chat history 
-  */
+/* Batch-load reactions with their user
+and message to avoid N+1 queries when
+loading chat history
+*/
 @Repository
 public interface ChatMessageReactionRepository extends JpaRepository<ChatMessageReaction, Long> {
-  @EntityGraph(attributePaths = { "user", "message" })
+  @EntityGraph(attributePaths = {"user", "message"})
   List<ChatMessageReaction> findByMessageIdInOrderByCreatedAtAsc(Collection<Long> messageIds);
 
   Optional<ChatMessageReaction> findByMessageIdAndUserIdAndReactionKey(

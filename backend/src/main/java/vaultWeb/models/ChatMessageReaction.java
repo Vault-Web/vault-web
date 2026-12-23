@@ -1,7 +1,5 @@
 package vaultWeb.models;
 
-import java.time.Instant;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -12,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.Instant;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -21,18 +20,18 @@ import lombok.Setter;
 /**
  * Stores an end-to-end encrypted emoji reaction on a {@link ChatMessage}.
  *
- * <p>
- * Uses a client-derived {@code reactionKey} in the unique constraint so
- * repeated deliveries are
- * idempotent and removals stay scoped to the sender without the server
- * decrypting {@code e2eePayload}.
+ * <p>Uses a client-derived {@code reactionKey} in the unique constraint so repeated deliveries are
+ * idempotent and removals stay scoped to the sender without the server decrypting {@code
+ * e2eePayload}.
  */
-
 @Entity
-@Table(name = "chat_message_reaction", uniqueConstraints = {
-    @UniqueConstraint(name = "uk_chat_message_reaction_msg_user_key", columnNames = { "message_id", "user_id",
-        "reaction_key" })
-})
+@Table(
+    name = "chat_message_reaction",
+    uniqueConstraints = {
+      @UniqueConstraint(
+          name = "uk_chat_message_reaction_msg_user_key",
+          columnNames = {"message_id", "user_id", "reaction_key"})
+    })
 @Getter
 @Setter
 @NoArgsConstructor

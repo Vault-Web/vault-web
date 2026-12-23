@@ -1,19 +1,17 @@
 package vaultWeb.services;
 
+import jakarta.persistence.EntityNotFoundException;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-
+import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import jakarta.persistence.EntityNotFoundException;
-import lombok.RequiredArgsConstructor;
 import vaultWeb.dtos.ChatMessageDto;
 import vaultWeb.dtos.ChatMessageReactionDto;
 import vaultWeb.exceptions.UnauthorizedException;
@@ -38,22 +36,17 @@ import vaultWeb.repositories.UserRepository;
 /**
  * Service responsible for handling chat-related operations.
  *
- * <p>
- * This service provides methods to save chat messages for both group chats and
- * private chats.
- * Messages are stored as end-to-end encrypted payloads for both chat types. The
- * service supports
- * identifying the sender either by ID or username and can handle automatic
- * timestamping if none is
+ * <p>This service provides methods to save chat messages for both group chats and private chats.
+ * Messages are stored as end-to-end encrypted payloads for both chat types. The service supports
+ * identifying the sender either by ID or username and can handle automatic timestamping if none is
  * provided.
  *
- * <p>
- * Main responsibilities:
+ * <p>Main responsibilities:
  *
  * <ul>
- * <li>Validate sender existence by ID or username.
- * <li>Associate messages with a group or private chat.
- * <li>Persist chat messages into the database.
+ *   <li>Validate sender existence by ID or username.
+ *   <li>Associate messages with a group or private chat.
+ *   <li>Persist chat messages into the database.
  * </ul>
  */
 @Service
@@ -71,39 +64,36 @@ public class ChatService {
   /**
    * Saves a chat message to a group or private chat.
    *
-   * <p>
-   * The sender is identified either by ID or username. If a timestamp is not
-   * provided, the
-   * current time is used. The message must belong to either a group or a private
-   * chat. All chat
+   * <p>The sender is identified either by ID or username. If a timestamp is not provided, the
+   * current time is used. The message must belong to either a group or a private chat. All chat
    * messages must provide an end-to-end encrypted payload.
    *
-   * @param dto DTO containing the message content, sender information, timestamp,
-   *            and either a
-   *            groupId or privateChatId.
+   * @param dto DTO containing the message content, sender information, timestamp, and either a
+   *     groupId or privateChatId.
    * @return The persisted ChatMessage entity with an end-to-end payload.
-   * @throws UserNotFoundException    if the sender cannot be found by ID or
-   *                                  username.
-   * @throws GroupNotFoundException   if neither groupId nor privateChatId is
-   *                                  provided, or if the
-   *                                  specified group/private chat does not exist.
+   * @throws UserNotFoundException if the sender cannot be found by ID or username.
+   * @throws GroupNotFoundException if neither groupId nor privateChatId is provided, or if the
+   *     specified group/private chat does not exist.
    * @throws IllegalArgumentException if encrypted payload metadata is missing.
    */
   public ChatMessage saveMessage(ChatMessageDto dto) {
     User sender;
 
     if (dto.getSenderId() != null) {
-      sender = userRepository
-          .findById(dto.getSenderId())
-          .orElseThrow(() -> new UserNotFoundException("Sender not found by ID"));
+      sender =
+          userRepository
+              .findById(dto.getSenderId())
+              .orElseThrow(() -> new UserNotFoundException("Sender not found by ID"));
     } else if (dto.getSenderUsername() != null) {
-      sender = userRepository
-          .findByUsername(dto.getSenderUsername())
-          .orElseThrow(() -> new UserNotFoundException("Sender not found by username"));
+      sender =
+          userRepository
+              .findByUsername(dto.getSenderUsername())
+              .orElseThrow(() -> new UserNotFoundException("Sender not found by username"));
     } else {
       throw new UserNotFoundException("Sender information missing");
     }
-    MessageType messageType = dto.getMessageType() != null ? dto.getMessageType() : MessageType.TEXT;
+    MessageType messageType =
+        dto.getMessageType() != null ? dto.getMessageType() : MessageType.TEXT;
     dto.setMessageType(messageType);
 
     ChatMessage message = new ChatMessage();
@@ -128,18 +118,21 @@ public class ChatService {
     }
 
     if (dto.getGroupId() != null) {
-      Group group = groupRepository
-          .findById(dto.getGroupId())
-          .orElseThrow(
-              () -> new GroupNotFoundException(
-                  "Group with id " + dto.getGroupId() + " not found"));
+      Group group =
+          groupRepository
+              .findById(dto.getGroupId())
+              .orElseThrow(
+                  () ->
+                      new GroupNotFoundException(
+                          "Group with id " + dto.getGroupId() + " not found"));
       message.setE2eePayload(dto.getE2eePayload());
       message.setSenderDeviceId(dto.getSenderDeviceId());
       message.setGroup(group);
     } else if (dto.getPrivateChatId() != null) {
-      PrivateChat privateChat = privateChatRepository
-          .findById(dto.getPrivateChatId())
-          .orElseThrow(() -> new PrivateChatNotFoundException("Private chat not found"));
+      PrivateChat privateChat =
+          privateChatRepository
+              .findById(dto.getPrivateChatId())
+              .orElseThrow(() -> new PrivateChatNotFoundException("Private chat not found"));
 
       message.setE2eePayload(dto.getE2eePayload());
       message.setSenderDeviceId(dto.getSenderDeviceId());
@@ -168,7 +161,8 @@ public class ChatService {
 
     dto.setId(message.getId());
 
-    MessageType messageType = message.getMessageType() != null ? message.getMessageType() : MessageType.TEXT;
+    MessageType messageType =
+        message.getMessageType() != null ? message.getMessageType() : MessageType.TEXT;
     dto.setMessageType(messageType);
 
     if (message.getGroup() != null) {
@@ -202,18 +196,20 @@ public class ChatService {
 
   @Transactional
   public ChatMessage markMessageDelivered(String clientMessageId, String currentUsername) {
-    ChatMessage message = chatMessageRepository
-        .findWithLockByClientMessageId(clientMessageId)
-        .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
+    ChatMessage message =
+        chatMessageRepository
+            .findWithLockByClientMessageId(clientMessageId)
+            .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
 
     PrivateChat chat = message.getPrivateChat();
     if (chat == null) {
       throw new IllegalArgumentException("Delivery receipts are only supported in private chats");
     }
 
-    boolean isRecipient = !message.getSender().getUsername().equals(currentUsername)
-        && (chat.getUser1().getUsername().equals(currentUsername)
-            || chat.getUser2().getUsername().equals(currentUsername));
+    boolean isRecipient =
+        !message.getSender().getUsername().equals(currentUsername)
+            && (chat.getUser1().getUsername().equals(currentUsername)
+                || chat.getUser2().getUsername().equals(currentUsername));
     if (!isRecipient) {
       throw new AccessDeniedException("Only the recipient can confirm delivery");
     }
@@ -229,9 +225,10 @@ public class ChatService {
 
   @Transactional
   public ChatMessage deleteMessage(String clientMessageId, String currentUsername) {
-    ChatMessage message = chatMessageRepository
-        .findByClientMessageId(clientMessageId)
-        .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
+    ChatMessage message =
+        chatMessageRepository
+            .findByClientMessageId(clientMessageId)
+            .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
 
     if (!message.getSender().getUsername().equals(currentUsername)) {
       throw new AccessDeniedException("You can only delete your own messages");
@@ -261,13 +258,13 @@ public class ChatService {
       return List.of();
     }
     List<Long> messageIds = messages.stream().map(ChatMessage::getId).toList();
-    Map<Long, List<ChatMessageReactionDto>> reactionsByMessage = chatMessageReactionRepository
-        .findByMessageIdInOrderByCreatedAtAsc(messageIds).stream()
-        .collect(
-            Collectors.groupingBy(
-                r -> r.getMessage().getId(),
-                Collectors.mapping(
-                    r -> toReactionDto(r, ReactionAction.ADD), Collectors.toList())));
+    Map<Long, List<ChatMessageReactionDto>> reactionsByMessage =
+        chatMessageReactionRepository.findByMessageIdInOrderByCreatedAtAsc(messageIds).stream()
+            .collect(
+                Collectors.groupingBy(
+                    r -> r.getMessage().getId(),
+                    Collectors.mapping(
+                        r -> toReactionDto(r, ReactionAction.ADD), Collectors.toList())));
     return messages.stream()
         .map(
             message -> {
@@ -279,7 +276,8 @@ public class ChatService {
         .toList();
   }
 
-  private ChatMessageReactionDto toReactionDto(ChatMessageReaction reaction, ReactionAction action) {
+  private ChatMessageReactionDto toReactionDto(
+      ChatMessageReaction reaction, ReactionAction action) {
     ChatMessage message = reaction.getMessage();
     ChatMessageReactionDto dto = new ChatMessageReactionDto();
     dto.setMessageId(message.getId());
@@ -318,9 +316,10 @@ public class ChatService {
       throw new EntityNotFoundException("Chat message not found");
     }
     authorizeMessageParticipant(message, currentUsername);
-    User sender = userRepository
-        .findByUsername(currentUsername)
-        .orElseThrow(() -> new UserNotFoundException("Sender not found by username"));
+    User sender =
+        userRepository
+            .findByUsername(currentUsername)
+            .orElseThrow(() -> new UserNotFoundException("Sender not found by username"));
     if (dto.getAction() == ReactionAction.ADD) {
       if (dto.getE2eePayload() == null
           || dto.getE2eePayload().isBlank()
@@ -329,21 +328,23 @@ public class ChatService {
         throw new IllegalArgumentException(
             "Missing end-to-end encrypted payload or sender device ID");
       }
-      ChatMessageReaction existing = chatMessageReactionRepository
-          .findByMessageIdAndUserIdAndReactionKey(
-              message.getId(), sender.getId(), dto.getReactionKey())
-          .orElse(null);
+      ChatMessageReaction existing =
+          chatMessageReactionRepository
+              .findByMessageIdAndUserIdAndReactionKey(
+                  message.getId(), sender.getId(), dto.getReactionKey())
+              .orElse(null);
       if (existing != null) {
         return toReactionDto(existing, ReactionAction.ADD);
       }
-      ChatMessageReaction reaction = ChatMessageReaction.builder()
-          .message(message)
-          .user(sender)
-          .reactionKey(dto.getReactionKey())
-          .e2eePayload(dto.getE2eePayload())
-          .senderDeviceId(dto.getSenderDeviceId())
-          .createdAt(Instant.now())
-          .build();
+      ChatMessageReaction reaction =
+          ChatMessageReaction.builder()
+              .message(message)
+              .user(sender)
+              .reactionKey(dto.getReactionKey())
+              .e2eePayload(dto.getE2eePayload())
+              .senderDeviceId(dto.getSenderDeviceId())
+              .createdAt(Instant.now())
+              .build();
       try {
         ChatMessageReaction saved = chatMessageReactionRepository.saveAndFlush(reaction);
         return toReactionDto(saved, ReactionAction.ADD);
