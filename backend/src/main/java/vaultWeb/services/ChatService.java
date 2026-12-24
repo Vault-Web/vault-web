@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -146,6 +145,10 @@ public class ChatService {
   }
 
   public ChatMessageDto toDto(ChatMessage message) {
+    return toDto(message, true);
+  }
+
+  public ChatMessageDto toDto(ChatMessage message, boolean includePoll) {
 
     ChatMessageDto dto = new ChatMessageDto();
 
@@ -185,7 +188,7 @@ public class ChatService {
 
       dto.setE2eePayload(message.getE2eePayload());
 
-    } else if (messageType == MessageType.POLL) {
+    } else if (includePoll && messageType == MessageType.POLL) {
       if (message.getPoll() != null) {
         dto.setPoll(pollService.toResponseDto(message.getPoll()));
       }
@@ -254,6 +257,11 @@ public class ChatService {
    */
   @Transactional(readOnly = true)
   public List<ChatMessageDto> toDtosWithReactions(List<ChatMessage> messages) {
+    return toDtosWithReactions(messages, true);
+  }
+
+  @Transactional(readOnly = true)
+  public List<ChatMessageDto> toDtosWithReactions(List<ChatMessage> messages, boolean includePoll) {
     if (messages.isEmpty()) {
       return List.of();
     }
@@ -268,7 +276,7 @@ public class ChatService {
     return messages.stream()
         .map(
             message -> {
-              ChatMessageDto dto = toDto(message);
+              ChatMessageDto dto = toDto(message, includePoll);
               dto.setReactions(
                   reactionsByMessage.getOrDefault(message.getId(), Collections.emptyList()));
               return dto;
@@ -328,33 +336,21 @@ public class ChatService {
         throw new IllegalArgumentException(
             "Missing end-to-end encrypted payload or sender device ID");
       }
-      ChatMessageReaction existing =
+      chatMessageReactionRepository.insertIfAbsent(
+          message.getId(),
+          sender.getId(),
+          dto.getReactionKey(),
+          dto.getE2eePayload(),
+          dto.getSenderDeviceId(),
+          Instant.now());
+
+      ChatMessageReaction saved =
           chatMessageReactionRepository
               .findByMessageIdAndUserIdAndReactionKey(
                   message.getId(), sender.getId(), dto.getReactionKey())
-              .orElse(null);
-      if (existing != null) {
-        return toReactionDto(existing, ReactionAction.ADD);
-      }
-      ChatMessageReaction reaction =
-          ChatMessageReaction.builder()
-              .message(message)
-              .user(sender)
-              .reactionKey(dto.getReactionKey())
-              .e2eePayload(dto.getE2eePayload())
-              .senderDeviceId(dto.getSenderDeviceId())
-              .createdAt(Instant.now())
-              .build();
-      try {
-        ChatMessageReaction saved = chatMessageReactionRepository.saveAndFlush(reaction);
-        return toReactionDto(saved, ReactionAction.ADD);
-      } catch (DataIntegrityViolationException ex) {
-        return chatMessageReactionRepository
-            .findByMessageIdAndUserIdAndReactionKey(
-                message.getId(), sender.getId(), dto.getReactionKey())
-            .map(r -> toReactionDto(r, ReactionAction.ADD))
-            .orElseThrow(() -> ex);
-      }
+              .orElseThrow(
+                  () -> new IllegalStateException("Reaction could not be persisted or loaded"));
+      return toReactionDto(saved, ReactionAction.ADD);
     }
     chatMessageReactionRepository.deleteByMessageIdAndUserIdAndReactionKey(
         message.getId(), sender.getId(), dto.getReactionKey());

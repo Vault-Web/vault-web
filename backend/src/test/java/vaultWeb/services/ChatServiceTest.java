@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -589,6 +590,14 @@ class ChatServiceTest {
     when(chatMessageRepository.findById(50L)).thenReturn(Optional.of(message));
     when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "alice")).thenReturn(true);
     when(userRepository.findByUsername("alice")).thenReturn(Optional.of(sender));
+    when(chatMessageReactionRepository.insertIfAbsent(
+            eq(50L),
+            eq(1L),
+            eq("rk-thumbs-up"),
+            eq(VALID_E2EE_PAYLOAD),
+            eq(SENDER_DEVICE_ID),
+            any()))
+        .thenReturn(0);
     when(chatMessageReactionRepository.findByMessageIdAndUserIdAndReactionKey(
             50L, 1L, "rk-thumbs-up"))
         .thenReturn(Optional.of(existing));
@@ -621,17 +630,30 @@ class ChatServiceTest {
     when(chatMessageRepository.findById(55L)).thenReturn(Optional.of(message));
     when(privateChatRepository.existsByIdAndParticipantUsername(7L, "bob")).thenReturn(true);
     when(userRepository.findByUsername("bob")).thenReturn(Optional.of(bob));
+    ChatMessageReaction persisted =
+        ChatMessageReaction.builder()
+            .id(2L)
+            .message(message)
+            .user(bob)
+            .reactionKey("rk-fire")
+            .e2eePayload(VALID_E2EE_PAYLOAD)
+            .senderDeviceId(SENDER_DEVICE_ID)
+            .createdAt(java.time.Instant.parse("2026-04-01T10:00:00Z"))
+            .build();
+    when(chatMessageReactionRepository.insertIfAbsent(
+            eq(55L), eq(2L), eq("rk-fire"), eq(VALID_E2EE_PAYLOAD), eq(SENDER_DEVICE_ID), any()))
+        .thenReturn(1);
     when(chatMessageReactionRepository.findByMessageIdAndUserIdAndReactionKey(55L, 2L, "rk-fire"))
-        .thenReturn(Optional.empty());
-    when(chatMessageReactionRepository.saveAndFlush(any(ChatMessageReaction.class)))
-        .thenAnswer(inv -> inv.getArgument(0));
+        .thenReturn(Optional.of(persisted));
 
     ChatMessageReactionDto result = chatService.applyReaction(dto, "bob");
 
     assertEquals(ReactionAction.ADD, result.getAction());
     assertEquals(7L, result.getPrivateChatId());
     assertEquals("bob", result.getSenderUsername());
-    verify(chatMessageReactionRepository).saveAndFlush(any(ChatMessageReaction.class));
+    verify(chatMessageReactionRepository)
+        .insertIfAbsent(
+            eq(55L), eq(2L), eq("rk-fire"), eq(VALID_E2EE_PAYLOAD), eq(SENDER_DEVICE_ID), any());
   }
 
   @Test

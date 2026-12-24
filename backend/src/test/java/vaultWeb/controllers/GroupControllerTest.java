@@ -447,7 +447,7 @@ class GroupControllerTest {
     dto.setGroupId(10L);
     dto.setSenderUsername("sender");
 
-    when(chatService.toDtosWithReactions(List.of(message))).thenReturn(List.of(dto));
+    when(chatService.toDtosWithReactions(List.of(message), false)).thenReturn(List.of(dto));
     when(authService.getCurrentUser()).thenReturn(currentUser);
     when(groupMemberRepository.findByGroupIdAndUserId(10L, 1L))
         .thenReturn(Optional.of(mock(vaultWeb.models.GroupMember.class)));

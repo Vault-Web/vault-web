@@ -148,7 +148,7 @@
               "
               type="button"
               class="message-action-icon-btn"
-              (click)="toggleReactionMenu(msg)"
+              (click)="toggleReactionMenu(msg, $event)"
               [attr.aria-expanded]="
                 activeReactionMessageKey === getMessageReactionKey(msg)
               "
@@ -359,7 +359,7 @@
             <button
               type="button"
               class="message-action-icon-btn"
-              (click)="toggleReactionMenu(msg)"
+              (click)="toggleReactionMenu(msg, $event)"
               [attr.aria-expanded]="
                 activeReactionMessageKey === getMessageReactionKey(msg)
               "

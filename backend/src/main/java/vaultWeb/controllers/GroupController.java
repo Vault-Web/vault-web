@@ -157,8 +157,8 @@ public class GroupController {
     List<ChatMessage> messages =
         chatMessageRepository.findByGroupIdAndDeletedFalseOrderByTimestampAsc(id);
     // Use shared batch mapper so message IDs and encrypted reactions are included
-    // on history load.
-    List<ChatMessageDto> response = chatService.toDtosWithReactions(messages);
+    // on history load without triggering lazy poll expansion.
+    List<ChatMessageDto> response = chatService.toDtosWithReactions(messages, false);
     return ResponseEntity.ok(response);
   }
 

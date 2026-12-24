@@ -135,6 +135,11 @@ export class PrivateChatDialogComponent
   activeReactionMessageKey: string | null = null;
   isReactionFullPickerOpen = false;
   private reactionSub?: Subscription;
+  private reconnectSub?: Subscription;
+  private isLoadingHistory = false;
+  private pendingReactionEvents: ChatMessageReactionDto[] = [];
+  private reactionQueue: Promise<void> = Promise.resolve();
+  private reactionTriggerEl: HTMLElement | null = null;
 
   @ViewChild('messageContainer') messageContainer!: ElementRef<HTMLDivElement>;
   @ViewChild('messageInput') messageInput?: ElementRef<HTMLInputElement>;
@@ -202,6 +207,9 @@ export class PrivateChatDialogComponent
       2000,
     );
     this.reactionSub = this.subscribeToActiveReactions();
+    this.reconnectSub = this.wsService
+      .onReconnect?.()
+      .subscribe(() => this.loadMessages());
     void this.initializeE2ee();
   }
 
@@ -213,6 +221,7 @@ export class PrivateChatDialogComponent
     this.typingIndicatorSub?.unsubscribe();
     this.clearTypingTimers();
     this.reactionSub?.unsubscribe();
+    this.reconnectSub?.unsubscribe();
   }
   private subscribeToActiveReactions(): Subscription {
     if (this.isGroupChat && this.groupId) {
@@ -254,12 +263,15 @@ export class PrivateChatDialogComponent
       ? this.groupChatService.getMessages(conversationId)
       : this.chatService.getMessages(conversationId);
 
+    this.isLoadingHistory = true;
     messages$.subscribe({
       next: (msgs) => {
         this.decryptMessages(msgs);
         this.shouldScroll = true;
       },
       error: () => {
+        this.isLoadingHistory = false;
+        this.pendingReactionEvents = [];
         console.error('Error loading messages for chat');
         this.toast.error('Chat load failed', 'Could not load messages.');
       },
@@ -423,6 +435,12 @@ export class PrivateChatDialogComponent
         }
         this.formattedMessages.clear();
         this.messages = successfulMessages;
+        this.isLoadingHistory = false;
+        if (this.pendingReactionEvents.length > 0) {
+          const buffered = this.pendingReactionEvents;
+          this.pendingReactionEvents = [];
+          buffered.forEach((ev) => void this.handleReactionEvent(ev));
+        }
         this.applySearch();
         this.shouldScroll = true;
       })
@@ -1238,13 +1256,22 @@ export class PrivateChatDialogComponent
     return `ts:${msg.timestamp}:${msg.senderUsername ?? ''}`;
   }
 
-  toggleReactionMenu(msg: ChatMessageView): void {
+  toggleReactionMenu(msg: ChatMessageView, event?: Event): void {
     const key = this.getMessageReactionKey(msg);
     if (this.activeReactionMessageKey === key) {
       this.closeMessageReactionMenu();
     } else {
+      this.reactionTriggerEl =
+        (event?.currentTarget as HTMLElement | null) ?? null;
       this.activeReactionMessageKey = key;
       this.isReactionFullPickerOpen = false;
+      setTimeout(() => {
+        document
+          .querySelector<HTMLButtonElement>(
+            '.message-reaction-picker-bar .quick-reaction-btn',
+          )
+          ?.focus();
+      }, 0);
     }
   }
 
@@ -1255,6 +1282,9 @@ export class PrivateChatDialogComponent
   closeMessageReactionMenu(): void {
     this.activeReactionMessageKey = null;
     this.isReactionFullPickerOpen = false;
+    const trigger = this.reactionTriggerEl;
+    this.reactionTriggerEl = null;
+    trigger?.focus();
   }
 
   async toggleReaction(msg: ChatMessageView, emoji: string): Promise<void> {
@@ -1262,10 +1292,12 @@ export class PrivateChatDialogComponent
       return;
     }
 
-    const messageTargetKey = String(msg.id ?? msg.clientMessageId);
+    const messageTargetKey = String(msg.clientMessageId ?? msg.id);
+    const participantSecret = `${msg.content}|${msg.timestamp}`;
     const reactionKey = await this.e2eeService.computeReactionKey(
       messageTargetKey,
       emoji,
+      participantSecret,
     );
     const existing = (msg.reactionGroups ?? []).find(
       (g) => g.emoji === emoji && g.reactedByCurrentUser,
@@ -1329,7 +1361,20 @@ export class PrivateChatDialogComponent
     }
   }
 
-  private async handleReactionEvent(
+  private handleReactionEvent(event: ChatMessageReactionDto): Promise<void> {
+    if (this.isLoadingHistory) {
+      this.pendingReactionEvents.push(event);
+      return Promise.resolve();
+    }
+    this.reactionQueue = this.reactionQueue
+      .then(() => this.processReactionEvent(event))
+      .catch((err) => {
+        console.error('Failed to process reaction event', err);
+      });
+    return this.reactionQueue;
+  }
+
+  private async processReactionEvent(
     event: ChatMessageReactionDto,
   ): Promise<void> {
     const target = this.messages.find(
