@@ -1279,11 +1279,16 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
   let fixture: ComponentFixture<PrivateChatDialogComponent>;
   let component: PrivateChatDialogComponent;
   let privateReactions: Subject<ChatMessageReactionDto>;
+  let privateMessages: Subject<ChatMessageDto>;
+  let reconnectEvents: Subject<void>;
   let wsService: jasmine.SpyObj<WebSocketService>;
+  let chatService: jasmine.SpyObj<PrivateChatService>;
   let e2eeService: jasmine.SpyObj<E2eeService>;
 
   beforeEach(async () => {
     privateReactions = new Subject<ChatMessageReactionDto>();
+    privateMessages = new Subject<ChatMessageDto>();
+    reconnectEvents = new Subject<void>();
     wsService = jasmine.createSpyObj<WebSocketService>('WebSocketService', [
       'subscribeToPrivateMessages',
       'subscribeToTypingIndicators',
@@ -1299,8 +1304,11 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
       'subscribeToPrivateReactions',
       'subscribeToGroupReactions',
       'sendReaction',
+      'onReconnect',
     ]);
-    wsService.subscribeToPrivateMessages.and.returnValue(of<ChatMessageDto>());
+    wsService.subscribeToPrivateMessages.and.returnValue(
+      privateMessages.asObservable(),
+    );
     wsService.subscribeToGroupMessages.and.returnValue(of<ChatMessageDto>());
     wsService.subscribeToDeletedPrivateMessages.and.returnValue(
       of<ChatMessageDeletedDto>(),
@@ -1324,8 +1332,9 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
       of<ChatMessageReactionDto>(),
     );
     wsService.sendReaction.and.returnValue(true);
+    wsService.onReconnect.and.returnValue(reconnectEvents.asObservable());
 
-    const chatService = jasmine.createSpyObj<PrivateChatService>(
+    chatService = jasmine.createSpyObj<PrivateChatService>(
       'PrivateChatService',
       ['getMessages', 'getDevices'],
     );
@@ -1351,10 +1360,8 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
       'ensureDeviceRegistered',
       'encryptForDevices',
       'decryptPayload',
-      'computeReactionKey',
     ]);
     e2eeService.ensureDeviceRegistered.and.resolveTo();
-    e2eeService.computeReactionKey.and.resolveTo('rk-thumbs-up');
     e2eeService.encryptForDevices.and.resolveTo({
       v: 1,
       senderDeviceId: 'dev-alice',
@@ -1490,15 +1497,15 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
       jasmine.objectContaining({
         messageId: 99,
         action: 'ADD',
-        reactionKey: 'rk-thumbs-up',
+        reactionKey: jasmine.any(String),
       }),
     );
 
     msg.reactionGroups = [
       {
         emoji: '👍',
-        reactionKey: 'rk-thumbs-up',
         users: ['alice'],
+        userKeys: { alice: ['rk-thumbs-up'] },
         reactedByCurrentUser: true,
       },
     ];
@@ -1512,4 +1519,112 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
       }),
     );
   });
+
+  it('buffers reactions arriving before a live message finishes decrypting and replays them when installed', fakeAsync(() => {
+    let resolveMessageDecrypt!: (val: string | null) => void;
+    e2eeService.decryptPayload.and.callFake((payload: string) => {
+      if (payload === 'msg-payload') {
+        return new Promise<string | null>((resolve) => {
+          resolveMessageDecrypt = resolve;
+        });
+      }
+      return Promise.resolve(
+        JSON.stringify({ v: 1, type: 'reaction', emoji: '👍' }),
+      );
+    });
+
+    privateMessages.next({
+      id: 200,
+      senderUsername: 'bob',
+      privateChatId: 10,
+      timestamp: '2026-12-24T00:00:00Z',
+      e2eePayload: 'msg-payload',
+      clientMessageId: 'cid-200',
+    });
+
+    // Reaction arrives while the live message is still decrypting
+    privateReactions.next({
+      messageId: 200,
+      clientMessageId: 'cid-200',
+      privateChatId: 10,
+      senderUsername: 'bob',
+      action: 'ADD',
+      reactionKey: 'rk-early',
+      e2eePayload: 'reaction-payload',
+    });
+    flushMicrotasks();
+
+    expect(component.messages.length).toBe(0);
+
+    resolveMessageDecrypt(
+      JSON.stringify({ v: 2, kind: 'text', text: 'hello' }),
+    );
+    flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(component.messages.length).toBe(1);
+    expect(component.messages[0].reactionGroups?.length).toBe(1);
+    expect(component.messages[0].reactionGroups?.[0].emoji).toBe('👍');
+    expect(component.messages[0].reactionGroups?.[0].users).toEqual(['bob']);
+  }));
+
+  it('ignores stale overlapping history refreshes so newer state is not overwritten', fakeAsync(() => {
+    const firstHistory$ = new Subject<ChatMessageDto[]>();
+    const secondHistory$ = new Subject<ChatMessageDto[]>();
+
+    e2eeService.decryptPayload.and.callFake((payload: string) => {
+      if (payload === 'old-msg') {
+        return Promise.resolve(
+          JSON.stringify({ v: 2, kind: 'text', text: 'stale' }),
+        );
+      }
+      if (payload === 'new-msg') {
+        return Promise.resolve(
+          JSON.stringify({ v: 2, kind: 'text', text: 'fresh' }),
+        );
+      }
+      return Promise.resolve(
+        JSON.stringify({ v: 1, type: 'reaction', emoji: '👍' }),
+      );
+    });
+
+    chatService.getMessages.and.returnValues(
+      firstHistory$.asObservable(),
+      secondHistory$.asObservable(),
+    );
+
+    reconnectEvents.next();
+    reconnectEvents.next();
+
+    // Newer refresh resolves first
+    secondHistory$.next([
+      {
+        id: 302,
+        senderUsername: 'bob',
+        privateChatId: 10,
+        timestamp: '2026-12-24T00:01:00Z',
+        e2eePayload: 'new-msg',
+        clientMessageId: 'cid-302',
+      },
+    ]);
+    secondHistory$.complete();
+    flushMicrotasks();
+
+    // Stale refresh emits afterwards (if not unsubscribed) and must be ignored
+    firstHistory$.next([
+      {
+        id: 301,
+        senderUsername: 'bob',
+        privateChatId: 10,
+        timestamp: '2026-12-24T00:00:00Z',
+        e2eePayload: 'old-msg',
+        clientMessageId: 'cid-301',
+      },
+    ]);
+    firstHistory$.complete();
+    flushMicrotasks();
+
+    expect(component.messages.length).toBe(1);
+    expect(component.messages[0].content).toBe('fresh');
+  }));
 });

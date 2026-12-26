@@ -643,17 +643,4 @@ export class E2eeService {
     }
     return { registered: false, lastError };
   }
-  async computeReactionKey(
-    messageKey: string,
-    emoji: string,
-    participantSecret = '',
-  ): Promise<string> {
-    const data = this.encoder.encode(
-      `${messageKey}:${participantSecret}:${emoji}`,
-    );
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(digest))
-      .map((byte) => byte.toString(16).padStart(2, '0'))
-      .join('');
-  }
 }

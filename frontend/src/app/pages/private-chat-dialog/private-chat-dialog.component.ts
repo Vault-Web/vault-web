@@ -83,8 +83,8 @@ type ParsedDecryptedMessageBody = {
 
 export interface ReactionGroupView {
   emoji: string;
-  reactionKey: string;
   users: string[];
+  userKeys: Record<string, string[]>;
   reactedByCurrentUser: boolean;
 }
 
@@ -136,10 +136,13 @@ export class PrivateChatDialogComponent
   isReactionFullPickerOpen = false;
   private reactionSub?: Subscription;
   private reconnectSub?: Subscription;
+  private loadMessagesSub?: Subscription;
+  private loadGeneration = 0;
   private isLoadingHistory = false;
   private pendingReactionEvents: ChatMessageReactionDto[] = [];
   private reactionQueue: Promise<void> = Promise.resolve();
   private reactionTriggerEl: HTMLElement | null = null;
+  private readonly inFlightReactions = new Set<string>();
 
   @ViewChild('messageContainer') messageContainer!: ElementRef<HTMLDivElement>;
   @ViewChild('messageInput') messageInput?: ElementRef<HTMLInputElement>;
@@ -222,6 +225,7 @@ export class PrivateChatDialogComponent
     this.clearTypingTimers();
     this.reactionSub?.unsubscribe();
     this.reconnectSub?.unsubscribe();
+    this.loadMessagesSub?.unsubscribe();
   }
   private subscribeToActiveReactions(): Subscription {
     if (this.isGroupChat && this.groupId) {
@@ -263,13 +267,18 @@ export class PrivateChatDialogComponent
       ? this.groupChatService.getMessages(conversationId)
       : this.chatService.getMessages(conversationId);
 
+    this.loadMessagesSub?.unsubscribe();
+    const generation = ++this.loadGeneration;
     this.isLoadingHistory = true;
-    messages$.subscribe({
+    this.loadMessagesSub = messages$.subscribe({
       next: (msgs) => {
-        this.decryptMessages(msgs);
+        this.decryptMessages(msgs, generation);
         this.shouldScroll = true;
       },
       error: () => {
+        if (generation !== this.loadGeneration) {
+          return;
+        }
         this.isLoadingHistory = false;
         this.pendingReactionEvents = [];
         console.error('Error loading messages for chat');
@@ -404,7 +413,10 @@ export class PrivateChatDialogComponent
     }
   }
 
-  private decryptMessages(messages: ChatMessageDto[]): void {
+  private decryptMessages(
+    messages: ChatMessageDto[],
+    generation = this.loadGeneration,
+  ): void {
     Promise.all(
       messages.map(async (msg, index) => {
         try {
@@ -423,6 +435,9 @@ export class PrivateChatDialogComponent
       }),
     )
       .then((viewMessages) => {
+        if (generation !== this.loadGeneration) {
+          return;
+        }
         const successfulMessages = viewMessages.filter(
           (msg): msg is ChatMessageView => msg !== null,
         );
@@ -490,6 +505,7 @@ export class PrivateChatDialogComponent
         }
 
         this.messages.push(viewMessage);
+        this.replayPendingReactionsForMessage(viewMessage);
 
         if (viewMessage.senderUsername !== this.currentUsername) {
           this.typingUsers.delete(viewMessage.senderUsername ?? '');
@@ -613,53 +629,23 @@ export class PrivateChatDialogComponent
   private async decryptReactions(
     reactions: ChatMessageReactionDto[],
   ): Promise<ReactionGroupView[]> {
-    const groups = new Map<string, ReactionGroupView>();
+    let groups: ReactionGroupView[] = [];
     for (const reaction of reactions) {
-      if (!reaction.e2eePayload || !reaction.reactionKey) {
+      if (!reaction.reactionKey || !reaction.senderUsername) {
         continue;
       }
-      const decrypted = await this.e2eeService.decryptPayload(
-        reaction.e2eePayload,
-      );
-      if (!decrypted) {
-        continue;
-      }
-      let emoji: string | null = null;
-      try {
-        const parsed = JSON.parse(decrypted) as {
-          type?: string;
-          emoji?: string;
-        };
-        if (parsed.type === 'reaction' && typeof parsed.emoji === 'string') {
-          emoji = parsed.emoji;
-        }
-      } catch {
-        continue;
-      }
-
+      const emoji = await this.decryptReactionEmoji(reaction.e2eePayload);
       if (!emoji) {
         continue;
       }
-
-      const sender = reaction.senderUsername ?? '';
-      const existing = groups.get(reaction.reactionKey);
-      if (existing) {
-        if (sender && !existing.users.includes(sender)) {
-          existing.users.push(sender);
-          if (sender === this.currentUsername) {
-            existing.reactedByCurrentUser = true;
-          }
-        }
-      } else {
-        groups.set(reaction.reactionKey, {
-          emoji,
-          reactionKey: reaction.reactionKey,
-          users: sender ? [sender] : [],
-          reactedByCurrentUser: !!sender && sender === this.currentUsername,
-        });
-      }
+      groups = this.applyReactionAddition(
+        groups,
+        emoji,
+        reaction.senderUsername,
+        reaction.reactionKey,
+      );
     }
-    return Array.from(groups.values());
+    return groups;
   }
 
   private async sendEncryptedStickerMessage(
@@ -1292,35 +1278,39 @@ export class PrivateChatDialogComponent
       return;
     }
 
-    const messageTargetKey = String(msg.clientMessageId ?? msg.id);
-    const participantSecret = `${msg.content}|${msg.timestamp}`;
-    const reactionKey = await this.e2eeService.computeReactionKey(
-      messageTargetKey,
-      emoji,
-      participantSecret,
-    );
-    const existing = (msg.reactionGroups ?? []).find(
-      (g) => g.emoji === emoji && g.reactedByCurrentUser,
-    );
-
-    if (existing) {
-      const sent = this.wsService.sendReaction({
-        messageId: msg.id,
-        clientMessageId: msg.clientMessageId,
-        action: 'REMOVE',
-        reactionKey: existing.reactionKey,
-      });
-      if (!sent) {
-        this.toast.error(
-          'Reaction not removed',
-          'Connection unavailable. Please try again.',
-        );
-      }
-      this.closeMessageReactionMenu();
+    const opKey = `${this.getMessageReactionKey(msg)}:${emoji}`;
+    if (this.inFlightReactions.has(opKey)) {
       return;
     }
+    this.inFlightReactions.add(opKey);
 
     try {
+      const existing = (msg.reactionGroups ?? []).find(
+        (g) => g.emoji === emoji && g.reactedByCurrentUser,
+      );
+
+      if (existing) {
+        const keysToRemove =
+          existing.userKeys[this.currentUsername ?? ''] ?? [];
+        const allSent =
+          keysToRemove.length > 0 &&
+          keysToRemove.every((key) =>
+            this.wsService.sendReaction({
+              messageId: msg.id,
+              clientMessageId: msg.clientMessageId,
+              action: 'REMOVE',
+              reactionKey: key,
+            }),
+          );
+        if (!allSent) {
+          this.toast.error(
+            'Reaction not removed',
+            'Connection unavailable. Please try again.',
+          );
+        }
+        return;
+      }
+
       await this.e2eeService.ensureDeviceRegistered();
       this.devices = await this.fetchDevices();
       if (!this.devices.length) {
@@ -1343,7 +1333,7 @@ export class PrivateChatDialogComponent
         messageId: msg.id,
         clientMessageId: msg.clientMessageId,
         action: 'ADD',
-        reactionKey,
+        reactionKey: crypto.randomUUID(),
         e2eePayload: JSON.stringify(payload),
         senderDeviceId: payload.senderDeviceId,
       });
@@ -1357,6 +1347,7 @@ export class PrivateChatDialogComponent
       console.error('Failed to send encrypted reaction', error);
       this.toast.error('Reaction failed', 'Could not encrypt reaction.');
     } finally {
+      this.inFlightReactions.delete(opKey);
       this.closeMessageReactionMenu();
     }
   }
@@ -1377,83 +1368,161 @@ export class PrivateChatDialogComponent
   private async processReactionEvent(
     event: ChatMessageReactionDto,
   ): Promise<void> {
+    if (!event.reactionKey || !event.senderUsername) {
+      return;
+    }
     const target = this.messages.find(
       (m) =>
         (event.messageId != null && m.id === event.messageId) ||
         (!!event.clientMessageId &&
           m.clientMessageId === event.clientMessageId),
     );
-    if (!target || !event.reactionKey || !event.senderUsername) {
+    if (!target) {
+      if (this.pendingReactionEvents.length < 200) {
+        this.pendingReactionEvents.push(event);
+      }
       return;
     }
 
     const groups = [...(target.reactionGroups ?? [])];
-    const idx = groups.findIndex((g) => g.reactionKey === event.reactionKey);
-
     if (event.action === 'REMOVE') {
-      if (idx === -1) {
-        return;
-      }
-      const updatedUsers = groups[idx].users.filter(
-        (u) => u !== event.senderUsername,
+      target.reactionGroups = this.applyReactionRemoval(
+        groups,
+        event.senderUsername,
+        event.reactionKey,
       );
-      if (updatedUsers.length === 0) {
-        groups.splice(idx, 1);
-      } else {
-        groups[idx] = {
-          ...groups[idx],
-          users: updatedUsers,
-          reactedByCurrentUser: updatedUsers.includes(
-            this.currentUsername ?? '',
-          ),
-        };
-      }
-      target.reactionGroups = groups;
       return;
     }
 
-    if (!event.e2eePayload) {
-      return;
-    }
-    const decrypted = await this.e2eeService.decryptPayload(event.e2eePayload);
-    if (!decrypted) {
-      return;
-    }
-    let emoji: string | null = null;
-    try {
-      const parsed = JSON.parse(decrypted) as { type?: string; emoji?: string };
-      if (parsed.type === 'reaction' && typeof parsed.emoji === 'string') {
-        emoji = parsed.emoji;
-      }
-    } catch {
-      return;
-    }
+    const emoji = await this.decryptReactionEmoji(event.e2eePayload);
     if (!emoji) {
       return;
     }
 
-    const emojiIdx =
-      idx >= 0 ? idx : groups.findIndex((g) => g.emoji === emoji);
+    target.reactionGroups = this.applyReactionAddition(
+      groups,
+      emoji,
+      event.senderUsername,
+      event.reactionKey,
+    );
+  }
 
-    if (emojiIdx >= 0) {
-      if (!groups[emojiIdx].users.includes(event.senderUsername)) {
-        const updatedUsers = [...groups[emojiIdx].users, event.senderUsername];
-        groups[emojiIdx] = {
-          ...groups[emojiIdx],
-          users: updatedUsers,
-          reactedByCurrentUser: updatedUsers.includes(
-            this.currentUsername ?? '',
-          ),
-        };
-      }
-    } else {
-      groups.push({
-        emoji,
-        reactionKey: event.reactionKey,
-        users: [event.senderUsername],
-        reactedByCurrentUser: event.senderUsername === this.currentUsername,
-      });
+  private replayPendingReactionsForMessage(message: ChatMessageView): void {
+    if (this.pendingReactionEvents.length === 0) {
+      return;
     }
-    target.reactionGroups = groups;
+    const matching: ChatMessageReactionDto[] = [];
+    const remaining: ChatMessageReactionDto[] = [];
+    for (const ev of this.pendingReactionEvents) {
+      const matchesId = ev.messageId != null && ev.messageId === message.id;
+      const matchesClientId =
+        !!ev.clientMessageId && ev.clientMessageId === message.clientMessageId;
+      if (matchesId || matchesClientId) {
+        matching.push(ev);
+      } else {
+        remaining.push(ev);
+      }
+    }
+    this.pendingReactionEvents = remaining;
+    matching.forEach((ev) => void this.handleReactionEvent(ev));
+  }
+
+  private async decryptReactionEmoji(
+    e2eePayload?: string,
+  ): Promise<string | null> {
+    if (!e2eePayload) {
+      return null;
+    }
+    const decrypted = await this.e2eeService.decryptPayload(e2eePayload);
+    if (!decrypted) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(decrypted) as { type?: string; emoji?: string };
+      if (parsed.type === 'reaction' && typeof parsed.emoji === 'string') {
+        return parsed.emoji;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  private applyReactionAddition(
+    groups: ReactionGroupView[],
+    emoji: string,
+    sender: string,
+    reactionKey: string,
+  ): ReactionGroupView[] {
+    const next = [...groups];
+    const idx = next.findIndex((g) => g.emoji === emoji);
+    if (idx >= 0) {
+      const existing = next[idx];
+      const existingSenderKeys = existing.userKeys[sender] ?? [];
+      const updatedSenderKeys = existingSenderKeys.includes(reactionKey)
+        ? existingSenderKeys
+        : [...existingSenderKeys, reactionKey];
+      const updatedUsers = existing.users.includes(sender)
+        ? existing.users
+        : [...existing.users, sender];
+      next[idx] = {
+        ...existing,
+        users: updatedUsers,
+        userKeys: {
+          ...existing.userKeys,
+          [sender]: updatedSenderKeys,
+        },
+        reactedByCurrentUser: updatedUsers.includes(this.currentUsername ?? ''),
+      };
+      return next;
+    }
+
+    next.push({
+      emoji,
+      users: [sender],
+      userKeys: { [sender]: [reactionKey] },
+      reactedByCurrentUser: sender === this.currentUsername,
+    });
+    return next;
+  }
+
+  private applyReactionRemoval(
+    groups: ReactionGroupView[],
+    sender: string,
+    reactionKey: string,
+  ): ReactionGroupView[] {
+    const next = [...groups];
+    const idx = next.findIndex((g) =>
+      (g.userKeys[sender] ?? []).includes(reactionKey),
+    );
+    if (idx === -1) {
+      return next;
+    }
+
+    const existing = next[idx];
+    const remainingKeys = (existing.userKeys[sender] ?? []).filter(
+      (k) => k !== reactionKey,
+    );
+    const updatedUserKeys = { ...existing.userKeys };
+    let updatedUsers = existing.users;
+
+    if (remainingKeys.length === 0) {
+      delete updatedUserKeys[sender];
+      updatedUsers = existing.users.filter((u) => u !== sender);
+    } else {
+      updatedUserKeys[sender] = remainingKeys;
+    }
+
+    if (updatedUsers.length === 0) {
+      next.splice(idx, 1);
+    } else {
+      next[idx] = {
+        ...existing,
+        users: updatedUsers,
+        userKeys: updatedUserKeys,
+        reactedByCurrentUser: updatedUsers.includes(this.currentUsername ?? ''),
+      };
+    }
+    return next;
   }
 }
