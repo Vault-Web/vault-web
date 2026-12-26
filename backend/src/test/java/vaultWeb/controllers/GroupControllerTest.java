@@ -38,6 +38,7 @@ import vaultWeb.models.enums.Role;
 import vaultWeb.repositories.ChatMessageRepository;
 import vaultWeb.repositories.DeviceRepository;
 import vaultWeb.repositories.GroupMemberRepository;
+import vaultWeb.services.ChatService;
 import vaultWeb.services.GroupService;
 import vaultWeb.services.auth.AuthService;
 
@@ -45,7 +46,7 @@ import vaultWeb.services.auth.AuthService;
 class GroupControllerTest {
 
   @Mock private GroupService groupService;
-
+  @Mock private ChatService chatService;
   @Mock private AuthService authService;
   @Mock private GroupMemberRepository groupMemberRepository;
   @Mock private DeviceRepository deviceRepository;
@@ -438,8 +439,15 @@ class GroupControllerTest {
     message.setSenderDeviceId("sender-device");
     message.setE2eePayload("{\"v\":2}");
     message.setTimestamp(java.time.Instant.parse("2026-03-26T10:15:30Z"));
+
     Authentication authentication = mock(Authentication.class);
 
+    ChatMessageDto dto = new ChatMessageDto();
+    dto.setE2eePayload("{\"v\":2}");
+    dto.setGroupId(10L);
+    dto.setSenderUsername("sender");
+
+    when(chatService.toDtosWithReactions(List.of(message), false)).thenReturn(List.of(dto));
     when(authService.getCurrentUser()).thenReturn(currentUser);
     when(groupMemberRepository.findByGroupIdAndUserId(10L, 1L))
         .thenReturn(Optional.of(mock(vaultWeb.models.GroupMember.class)));
@@ -495,7 +503,8 @@ class GroupControllerTest {
     assertEquals(10L, dto.getId());
     assertEquals("My Group", dto.getName());
     assertEquals(1, dto.getMembers().size());
-    // The response carries only the minimal user projection, never the User entity/password.
+    // The response carries only the minimal user projection, never the User
+    // entity/password.
     assertEquals(2L, dto.getMembers().get(0).getUser().getId());
     assertEquals("friend", dto.getMembers().get(0).getUser().getUsername());
     assertEquals("USER", dto.getMembers().get(0).getRole());

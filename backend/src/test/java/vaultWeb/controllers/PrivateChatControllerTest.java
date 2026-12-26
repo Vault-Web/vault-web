@@ -135,8 +135,7 @@ class PrivateChatControllerTest {
     dto.setPrivateChatId(7L);
     dto.setSenderUsername("alice");
     dto.setE2eePayload("{\"v\":1}");
-    when(chatService.toDto(message)).thenReturn(dto);
-
+    when(chatService.toDtosWithReactions(List.of(message))).thenReturn(List.of(dto));
     List<ChatMessageDto> response =
         privateChatController.getPrivateChatMessages(7L, authentication);
 
