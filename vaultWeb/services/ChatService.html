@@ -134,21 +134,36 @@ loadScripts(document, 'script');</script>
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#deleteMessage(java.lang.String,java.lang.String)" class="member-name-link">deleteMessage</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;clientMessageId,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../dtos/ChatMessageReactionDto.html" title="class in vaultWeb.dtos">ChatMessageReactionDto</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#applyReaction(vaultWeb.dtos.ChatMessageReactionDto,java.lang.String)" class="member-name-link">applyReaction</a><wbr>(<a href="../dtos/ChatMessageReactionDto.html" title="class in vaultWeb.dtos">ChatMessageReactionDto</a>&nbsp;dto,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;currentUsername)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#markMessageDelivered(java.lang.String,java.lang.String)" class="member-name-link">markMessageDelivered</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;clientMessageId,
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#deleteMessage(java.lang.String,java.lang.String)" class="member-name-link">deleteMessage</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;clientMessageId,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;currentUsername)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#saveMessage(vaultWeb.dtos.ChatMessageDto)" class="member-name-link">saveMessage</a><wbr>(<a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a>&nbsp;dto)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#markMessageDelivered(java.lang.String,java.lang.String)" class="member-name-link">markMessageDelivered</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;clientMessageId,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;currentUsername)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#saveMessage(vaultWeb.dtos.ChatMessageDto)" class="member-name-link">saveMessage</a><wbr>(<a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a>&nbsp;dto)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Saves a chat message to a group or private chat.</div>
 </div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toDto(vaultWeb.models.ChatMessage)" class="member-name-link">toDto</a><wbr>(<a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a>&nbsp;message)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toDto(vaultWeb.models.ChatMessage)" class="member-name-link">toDto</a><wbr>(<a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a>&nbsp;message)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toDto(vaultWeb.models.ChatMessage,boolean)" class="member-name-link">toDto</a><wbr>(<a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a>&nbsp;message,
+ boolean&nbsp;includePoll)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toDtosWithReactions(java.util.List)" class="member-name-link">toDtosWithReactions</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a>&gt;&nbsp;messages)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toDtosWithReactions(java.util.List,boolean)" class="member-name-link">toDtosWithReactions</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a>&gt;&nbsp;messages,
+ boolean&nbsp;includePoll)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 </div>
 </div>
@@ -211,6 +226,13 @@ loadScripts(document, 'script');</script>
 </section>
 </li>
 <li>
+<section class="detail" id="toDto(vaultWeb.models.ChatMessage,boolean)">
+<h3>toDto</h3>
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a></span>&nbsp;<span class="element-name">toDto</span><wbr><span class="parameters">(<a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a>&nbsp;message,
+ boolean&nbsp;includePoll)</span></div>
+</section>
+</li>
+<li>
 <section class="detail" id="markMessageDelivered(java.lang.String,java.lang.String)">
 <h3>markMessageDelivered</h3>
 <div class="member-signature"><span class="annotations">@Transactional
@@ -223,6 +245,29 @@ loadScripts(document, 'script');</script>
 <h3>deleteMessage</h3>
 <div class="member-signature"><span class="annotations">@Transactional
 </span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a></span>&nbsp;<span class="element-name">deleteMessage</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;clientMessageId,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;currentUsername)</span></div>
+</section>
+</li>
+<li>
+<section class="detail" id="toDtosWithReactions(java.util.List)">
+<h3>toDtosWithReactions</h3>
+<div class="member-signature"><span class="annotations">@Transactional(readOnly=true)
+</span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a>&gt;</span>&nbsp;<span class="element-name">toDtosWithReactions</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a>&gt;&nbsp;messages)</span></div>
+</section>
+</li>
+<li>
+<section class="detail" id="toDtosWithReactions(java.util.List,boolean)">
+<h3>toDtosWithReactions</h3>
+<div class="member-signature"><span class="annotations">@Transactional(readOnly=true)
+</span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a>&gt;</span>&nbsp;<span class="element-name">toDtosWithReactions</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="../models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a>&gt;&nbsp;messages,
+ boolean&nbsp;includePoll)</span></div>
+</section>
+</li>
+<li>
+<section class="detail" id="applyReaction(vaultWeb.dtos.ChatMessageReactionDto,java.lang.String)">
+<h3>applyReaction</h3>
+<div class="member-signature"><span class="annotations">@Transactional
+</span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../dtos/ChatMessageReactionDto.html" title="class in vaultWeb.dtos">ChatMessageReactionDto</a></span>&nbsp;<span class="element-name">applyReaction</span><wbr><span class="parameters">(<a href="../dtos/ChatMessageReactionDto.html" title="class in vaultWeb.dtos">ChatMessageReactionDto</a>&nbsp;dto,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;currentUsername)</span></div>
 </section>
 </li>

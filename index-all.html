@@ -71,6 +71,8 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Returns the value of the <code>actor</code> record component.</div>
 </dd>
+<dt><a href="vaultWeb/models/enums/ReactionAction.html#ADD" class="member-name-link">ADD</a> - Enum constant in enum class vaultWeb.models.enums.<a href="vaultWeb/models/enums/ReactionAction.html" title="enum class in vaultWeb.models.enums">ReactionAction</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="vaultWeb/services/GroupService.html#addMember(java.lang.Long,java.lang.Long)" class="member-name-link">addMember(Long, Long)</a> - Method in class vaultWeb.services.<a href="vaultWeb/services/GroupService.html" title="class in vaultWeb.services">GroupService</a></dt>
 <dd>
 <div class="block">Adds a user to a group as a regular member.</div>
@@ -135,6 +137,8 @@ loadScripts(document, 'script');</script>
 <div class="block">Creates an instance of a <code>ApiErrorResponse</code> record class.</div>
 </dd>
 <dt><a href="vaultWeb/security/annotations/ApiRateLimit.html" class="type-name-link" title="annotation interface in vaultWeb.security.annotations">ApiRateLimit</a> - Annotation Interface in <a href="vaultWeb/security/annotations/package-summary.html">vaultWeb.security.annotations</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/services/ChatService.html#applyReaction(vaultWeb.dtos.ChatMessageReactionDto,java.lang.String)" class="member-name-link">applyReaction(ChatMessageReactionDto, String)</a> - Method in class vaultWeb.services.<a href="vaultWeb/services/ChatService.html" title="class in vaultWeb.services">ChatService</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/dtos/ProjectDto.html#archived()" class="member-name-link">archived()</a> - Method in record class vaultWeb.dtos.<a href="vaultWeb/dtos/ProjectDto.html" title="class in vaultWeb.dtos">ProjectDto</a></dt>
 <dd>
@@ -235,6 +239,18 @@ loadScripts(document, 'script');</script>
 <dt><a href="vaultWeb/dtos/ChatMessageDto.html" class="type-name-link" title="class in vaultWeb.dtos">ChatMessageDto</a> - Class in <a href="vaultWeb/dtos/package-summary.html">vaultWeb.dtos</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/dtos/ChatMessageDto.html#%3Cinit%3E()" class="member-name-link">ChatMessageDto()</a> - Constructor for class vaultWeb.dtos.<a href="vaultWeb/dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/models/ChatMessageReaction.html" class="type-name-link" title="class in vaultWeb.models">ChatMessageReaction</a> - Class in <a href="vaultWeb/models/package-summary.html">vaultWeb.models</a></dt>
+<dd>
+<div class="block">Stores an end-to-end encrypted emoji reaction on a <a href="vaultWeb/models/ChatMessage.html" title="class in vaultWeb.models"><code>ChatMessage</code></a>.</div>
+</dd>
+<dt><a href="vaultWeb/models/ChatMessageReaction.html#%3Cinit%3E()" class="member-name-link">ChatMessageReaction()</a> - Constructor for class vaultWeb.models.<a href="vaultWeb/models/ChatMessageReaction.html" title="class in vaultWeb.models">ChatMessageReaction</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/dtos/ChatMessageReactionDto.html" class="type-name-link" title="class in vaultWeb.dtos">ChatMessageReactionDto</a> - Class in <a href="vaultWeb/dtos/package-summary.html">vaultWeb.dtos</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/dtos/ChatMessageReactionDto.html#%3Cinit%3E()" class="member-name-link">ChatMessageReactionDto()</a> - Constructor for class vaultWeb.dtos.<a href="vaultWeb/dtos/ChatMessageReactionDto.html" title="class in vaultWeb.dtos">ChatMessageReactionDto</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/repositories/ChatMessageReactionRepository.html" class="type-name-link" title="interface in vaultWeb.repositories">ChatMessageReactionRepository</a> - Interface in <a href="vaultWeb/repositories/package-summary.html">vaultWeb.repositories</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/repositories/ChatMessageRepository.html" class="type-name-link" title="interface in vaultWeb.repositories">ChatMessageRepository</a> - Interface in <a href="vaultWeb/repositories/package-summary.html">vaultWeb.repositories</a></dt>
 <dd>&nbsp;</dd>
@@ -434,6 +450,8 @@ loadScripts(document, 'script');</script>
 <div class="block">Deletes a profile picture file from disk.</div>
 </dd>
 <dt><a href="vaultWeb/repositories/GroupMemberRepository.html#deleteByGroupAndUser(vaultWeb.models.Group,vaultWeb.models.User)" class="member-name-link">deleteByGroupAndUser(Group, User)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/GroupMemberRepository.html" title="interface in vaultWeb.repositories">GroupMemberRepository</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/repositories/ChatMessageReactionRepository.html#deleteByMessageIdAndUserIdAndReactionKey(java.lang.Long,java.lang.Long,java.lang.String)" class="member-name-link">deleteByMessageIdAndUserIdAndReactionKey(Long, Long, String)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/ChatMessageReactionRepository.html" title="interface in vaultWeb.repositories">ChatMessageReactionRepository</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/repositories/ChatMessageRepository.html#deleteByPoll(vaultWeb.models.Poll)" class="member-name-link">deleteByPoll(Poll)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/ChatMessageRepository.html" title="interface in vaultWeb.repositories">ChatMessageRepository</a></dt>
 <dd>&nbsp;</dd>
@@ -736,6 +754,10 @@ loadScripts(document, 'script');</script>
 <dt><a href="vaultWeb/repositories/PollRepository.html#findByGroupIdIn(java.util.List)" class="member-name-link">findByGroupIdIn(List&lt;Long&gt;)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/PollRepository.html" title="interface in vaultWeb.repositories">PollRepository</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/repositories/UserRepository.html#findByIdForUpdate(java.lang.Long)" class="member-name-link">findByIdForUpdate(Long)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/UserRepository.html" title="interface in vaultWeb.repositories">UserRepository</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/repositories/ChatMessageReactionRepository.html#findByMessageIdAndUserIdAndReactionKey(java.lang.Long,java.lang.Long,java.lang.String)" class="member-name-link">findByMessageIdAndUserIdAndReactionKey(Long, Long, String)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/ChatMessageReactionRepository.html" title="interface in vaultWeb.repositories">ChatMessageReactionRepository</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/repositories/ChatMessageReactionRepository.html#findByMessageIdInOrderByCreatedAtAsc(java.util.Collection)" class="member-name-link">findByMessageIdInOrderByCreatedAtAsc(Collection&lt;Long&gt;)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/ChatMessageReactionRepository.html" title="interface in vaultWeb.repositories">ChatMessageReactionRepository</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/repositories/PollRepository.html#findByPrivateChatId(java.lang.Long)" class="member-name-link">findByPrivateChatId(Long)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/PollRepository.html" title="interface in vaultWeb.repositories">PollRepository</a></dt>
 <dd>&nbsp;</dd>
@@ -1124,6 +1146,8 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Handles RateLimitExceededException and returns 429 Limit Exceeded.</div>
 </dd>
+<dt><a href="vaultWeb/controllers/ChatController.html#handleReaction(vaultWeb.dtos.ChatMessageReactionDto,java.security.Principal)" class="member-name-link">handleReaction(ChatMessageReactionDto, Principal)</a> - Method in class vaultWeb.controllers.<a href="vaultWeb/controllers/ChatController.html" title="class in vaultWeb.controllers">ChatController</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="vaultWeb/exceptions/GlobalExceptionHandler.html#handleRuntimeException(java.lang.RuntimeException)" class="member-name-link">handleRuntimeException(RuntimeException)</a> - Method in class vaultWeb.exceptions.<a href="vaultWeb/exceptions/GlobalExceptionHandler.html" title="class in vaultWeb.exceptions">GlobalExceptionHandler</a></dt>
 <dd>
 <div class="block">Handles any other RuntimeException and returns 500 Internal Server Error.</div>
@@ -1290,6 +1314,8 @@ loadScripts(document, 'script');</script>
 <div class="block">The signed-in user supplied an incorrect password for a sensitive operation.</div>
 </dd>
 <dt><a href="vaultWeb/exceptions/IncorrectCurrentPasswordException.html#%3Cinit%3E()" class="member-name-link">IncorrectCurrentPasswordException()</a> - Constructor for exception class vaultWeb.exceptions.<a href="vaultWeb/exceptions/IncorrectCurrentPasswordException.html" title="class in vaultWeb.exceptions">IncorrectCurrentPasswordException</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/repositories/ChatMessageReactionRepository.html#insertIfAbsent(java.lang.Long,java.lang.Long,java.lang.String,java.lang.String,java.lang.String,java.time.Instant)" class="member-name-link">insertIfAbsent(Long, Long, String, String, String, Instant)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/ChatMessageReactionRepository.html" title="interface in vaultWeb.repositories">ChatMessageReactionRepository</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/exceptions/InvalidFileException.html" class="type-name-link" title="class in vaultWeb.exceptions">InvalidFileException</a> - Exception Class in <a href="vaultWeb/exceptions/package-summary.html">vaultWeb.exceptions</a></dt>
 <dd>
@@ -2018,6 +2044,8 @@ loadScripts(document, 'script');</script>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/security/RateLimitFilter.html#%3Cinit%3E()" class="member-name-link">RateLimitFilter()</a> - Constructor for class vaultWeb.security.<a href="vaultWeb/security/RateLimitFilter.html" title="class in vaultWeb.security">RateLimitFilter</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="vaultWeb/models/enums/ReactionAction.html" class="type-name-link" title="enum class in vaultWeb.models.enums">ReactionAction</a> - Enum Class in <a href="vaultWeb/models/enums/package-summary.html">vaultWeb.models.enums</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="vaultWeb/models/enums/MessageStatus.html#READ" class="member-name-link">READ</a> - Enum constant in enum class vaultWeb.models.enums.<a href="vaultWeb/models/enums/MessageStatus.html" title="enum class in vaultWeb.models.enums">MessageStatus</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/dtos/dashboard/UserDashboardDto.html#recentMessages()" class="member-name-link">recentMessages()</a> - Method in record class vaultWeb.dtos.dashboard.<a href="vaultWeb/dtos/dashboard/UserDashboardDto.html" title="class in vaultWeb.dtos.dashboard">UserDashboardDto</a></dt>
@@ -2069,6 +2097,8 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Registers a new user by encoding their password and assigning the default role.</div>
 </dd>
+<dt><a href="vaultWeb/models/enums/ReactionAction.html#REMOVE" class="member-name-link">REMOVE</a> - Enum constant in enum class vaultWeb.models.enums.<a href="vaultWeb/models/enums/ReactionAction.html" title="enum class in vaultWeb.models.enums">ReactionAction</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="vaultWeb/controllers/ProjectController.html#removeMember(java.lang.Long,java.lang.Long)" class="member-name-link">removeMember(Long, Long)</a> - Method in class vaultWeb.controllers.<a href="vaultWeb/controllers/ProjectController.html" title="class in vaultWeb.controllers">ProjectController</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/services/GroupService.html#removeMember(java.lang.Long,java.lang.Long)" class="member-name-link">removeMember(Long, Long)</a> - Method in class vaultWeb.services.<a href="vaultWeb/services/GroupService.html" title="class in vaultWeb.services">GroupService</a></dt>
@@ -2259,6 +2289,12 @@ loadScripts(document, 'script');</script>
 <div class="block">Returns the value of the <code>timestamp</code> record component.</div>
 </dd>
 <dt><a href="vaultWeb/services/ChatService.html#toDto(vaultWeb.models.ChatMessage)" class="member-name-link">toDto(ChatMessage)</a> - Method in class vaultWeb.services.<a href="vaultWeb/services/ChatService.html" title="class in vaultWeb.services">ChatService</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/services/ChatService.html#toDto(vaultWeb.models.ChatMessage,boolean)" class="member-name-link">toDto(ChatMessage, boolean)</a> - Method in class vaultWeb.services.<a href="vaultWeb/services/ChatService.html" title="class in vaultWeb.services">ChatService</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/services/ChatService.html#toDtosWithReactions(java.util.List)" class="member-name-link">toDtosWithReactions(List&lt;ChatMessage&gt;)</a> - Method in class vaultWeb.services.<a href="vaultWeb/services/ChatService.html" title="class in vaultWeb.services">ChatService</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/services/ChatService.html#toDtosWithReactions(java.util.List,boolean)" class="member-name-link">toDtosWithReactions(List&lt;ChatMessage&gt;, boolean)</a> - Method in class vaultWeb.services.<a href="vaultWeb/services/ChatService.html" title="class in vaultWeb.services">ChatService</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/dtos/pat/CreatedPersonalAccessTokenDto.html#token()" class="member-name-link">token()</a> - Method in record class vaultWeb.dtos.pat.<a href="vaultWeb/dtos/pat/CreatedPersonalAccessTokenDto.html" title="class in vaultWeb.dtos.pat">CreatedPersonalAccessTokenDto</a></dt>
 <dd>
@@ -2574,6 +2610,10 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Returns the enum constant of this class with the specified name.</div>
 </dd>
+<dt><a href="vaultWeb/models/enums/ReactionAction.html#valueOf(java.lang.String)" class="member-name-link">valueOf(String)</a> - Static method in enum class vaultWeb.models.enums.<a href="vaultWeb/models/enums/ReactionAction.html" title="enum class in vaultWeb.models.enums">ReactionAction</a></dt>
+<dd>
+<div class="block">Returns the enum constant of this class with the specified name.</div>
+</dd>
 <dt><a href="vaultWeb/models/enums/Role.html#valueOf(java.lang.String)" class="member-name-link">valueOf(String)</a> - Static method in enum class vaultWeb.models.enums.<a href="vaultWeb/models/enums/Role.html" title="enum class in vaultWeb.models.enums">Role</a></dt>
 <dd>
 <div class="block">Returns the enum constant of this class with the specified name.</div>
@@ -2597,6 +2637,11 @@ the order they are declared.</div>
 the order they are declared.</div>
 </dd>
 <dt><a href="vaultWeb/models/enums/PatScope.html#values()" class="member-name-link">values()</a> - Static method in enum class vaultWeb.models.enums.<a href="vaultWeb/models/enums/PatScope.html" title="enum class in vaultWeb.models.enums">PatScope</a></dt>
+<dd>
+<div class="block">Returns an array containing the constants of this enum class, in
+the order they are declared.</div>
+</dd>
+<dt><a href="vaultWeb/models/enums/ReactionAction.html#values()" class="member-name-link">values()</a> - Static method in enum class vaultWeb.models.enums.<a href="vaultWeb/models/enums/ReactionAction.html" title="enum class in vaultWeb.models.enums">ReactionAction</a></dt>
 <dd>
 <div class="block">Returns an array containing the constants of this enum class, in
 the order they are declared.</div>

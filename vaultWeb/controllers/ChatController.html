@@ -135,30 +135,34 @@ loadScripts(document, 'script');</script>
 <div class="block">Reports failures from STOMP handlers in this controller back to the client.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#markPrivateChatAsRead(java.lang.Long,java.security.Principal)" class="member-name-link">markPrivateChatAsRead</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&nbsp;privateChatId,
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#handleReaction(vaultWeb.dtos.ChatMessageReactionDto,java.security.Principal)" class="member-name-link">handleReaction</a><wbr>(@Valid <a href="../dtos/ChatMessageReactionDto.html" title="class in vaultWeb.dtos">ChatMessageReactionDto</a>&nbsp;reactionDto,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/security/Principal.html" title="class or interface in java.security" class="external-link">Principal</a>&nbsp;principal)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#markPrivateChatAsRead(java.lang.Long,java.security.Principal)" class="member-name-link">markPrivateChatAsRead</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&nbsp;privateChatId,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/security/Principal.html" title="class or interface in java.security" class="external-link">Principal</a>&nbsp;principal)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Marks all messages from the other participant in a private chat as READ and notifies them on
  <code>/user/queue/private/status</code>.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#markPrivateMessageDelivered(java.lang.String,java.security.Principal)" class="member-name-link">markPrivateMessageDelivered</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;clientMessageId,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#markPrivateMessageDelivered(java.lang.String,java.security.Principal)" class="member-name-link">markPrivateMessageDelivered</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;clientMessageId,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/security/Principal.html" title="class or interface in java.security" class="external-link">Principal</a>&nbsp;principal)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Handles a delivery receipt from the recipient of a private message and notifies the sender on
  <code>/user/queue/private/status</code>.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#sendMessage(vaultWeb.dtos.ChatMessageDto,java.security.Principal)" class="member-name-link">sendMessage</a><wbr>(@Valid <a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a>&nbsp;messageDto,
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#sendMessage(vaultWeb.dtos.ChatMessageDto,java.security.Principal)" class="member-name-link">sendMessage</a><wbr>(@Valid <a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a>&nbsp;messageDto,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/security/Principal.html" title="class or interface in java.security" class="external-link">Principal</a>&nbsp;principal)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Handles incoming group chat messages from clients and broadcasts them to all subscribers of the
  specified group topic.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#sendPrivateMessage(vaultWeb.dtos.ChatMessageDto,java.security.Principal)" class="member-name-link">sendPrivateMessage</a><wbr>(@Valid <a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a>&nbsp;messageDto,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#sendPrivateMessage(vaultWeb.dtos.ChatMessageDto,java.security.Principal)" class="member-name-link">sendPrivateMessage</a><wbr>(@Valid <a href="../dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a>&nbsp;messageDto,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/security/Principal.html" title="class or interface in java.security" class="external-link">Principal</a>&nbsp;principal)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Handles incoming private chat messages from clients and sends them to both users of the private
  chat.</div>
 </div>
@@ -229,6 +233,15 @@ loadScripts(document, 'script');</script>
 <div class="member-signature"><span class="annotations">@MessageMapping("/chat.delete")
 </span><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">deleteMessage</span><wbr><span class="parameters">(@Payload
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;clientMessageId,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/security/Principal.html" title="class or interface in java.security" class="external-link">Principal</a>&nbsp;principal)</span></div>
+</section>
+</li>
+<li>
+<section class="detail" id="handleReaction(vaultWeb.dtos.ChatMessageReactionDto,java.security.Principal)">
+<h3>handleReaction</h3>
+<div class="member-signature"><span class="annotations">@MessageMapping("/chat.reaction")
+</span><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">handleReaction</span><wbr><span class="parameters">(@Valid @Payload
+ @Valid <a href="../dtos/ChatMessageReactionDto.html" title="class in vaultWeb.dtos">ChatMessageReactionDto</a>&nbsp;reactionDto,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/security/Principal.html" title="class or interface in java.security" class="external-link">Principal</a>&nbsp;principal)</span></div>
 </section>
 </li>
