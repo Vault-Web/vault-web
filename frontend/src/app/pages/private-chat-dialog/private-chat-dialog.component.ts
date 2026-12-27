@@ -30,6 +30,7 @@ import { GroupService } from '../../services/group.service';
 import { UserService } from '../../services/user.service';
 import { GroupDto } from '../../models/dtos/GroupDto';
 import { UserDto } from '../../models/dtos/UserDto';
+import { ChatMessageReactionDto } from '../../models/dtos/ChatMessageReactionDto';
 import { CHAT_STICKERS, ChatSticker, findChatSticker } from './chat-reactions';
 
 import { EmojiPickerComponent } from './emoji-picker/emoji-picker.component';
@@ -80,6 +81,47 @@ type ParsedDecryptedMessageBody = {
   clientTimestamp: string | null;
 };
 
+export interface ReactionGroupView {
+  emoji: string;
+  users: string[];
+  userKeys: Record<string, string[]>;
+  reactedByCurrentUser: boolean;
+}
+
+interface ChatMessageView {
+  id?: number;
+  kind: 'text' | 'sticker';
+  content: string;
+  stickerId?: string;
+  stickerSrc?: string;
+  stickerLabel?: string;
+  senderUsername?: string;
+  privateChatId?: number;
+  groupId?: number | null;
+  timestamp: string;
+  clientMessageId?: string;
+  deleted?: boolean;
+  reactionGroups?: ReactionGroupView[];
+}
+
+type LiveChatEvent =
+  | {
+      kind: 'message';
+      message: ChatMessageDto;
+      decrypted?: Promise<ChatMessageView | null>;
+    }
+  | { kind: 'delete'; event: ChatMessageDeletedDto }
+  | {
+      kind: 'reaction';
+      event: ChatMessageReactionDto;
+      emoji?: Promise<string | null>;
+    };
+
+interface PendingReaction {
+  event: ChatMessageReactionDto;
+  emoji: string | null;
+}
+
 @Component({
   selector: 'app-private-chat-dialog',
   standalone: true,
@@ -106,6 +148,21 @@ export class PrivateChatDialogComponent
   private devices: DeviceDto[] = [];
   private lastDevicesRefreshAt = 0;
   private readonly devicesCacheTtlMs = 15000;
+
+  readonly quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+  activeReactionMessageKey: string | null = null;
+  isReactionFullPickerOpen = false;
+  private reactionSub?: Subscription;
+  private reconnectSub?: Subscription;
+  private loadMessagesSub?: Subscription;
+  private loadGeneration = 0;
+  private isLoadingHistory = false;
+  private readonly pendingLiveEvents: LiveChatEvent[] = [];
+  private pendingReactionEvents: PendingReaction[] = [];
+  private processingLiveEvents = false;
+  private destroyed = false;
+  private reactionTriggerEl: HTMLElement | null = null;
+  private readonly inFlightReactions = new Set<string>();
 
   @ViewChild('messageContainer') messageContainer!: ElementRef<HTMLDivElement>;
   @ViewChild('messageInput') messageInput?: ElementRef<HTMLInputElement>;
@@ -159,7 +216,6 @@ export class PrivateChatDialogComponent
       this.loadGroupDetails();
     }
     this.loadMessages();
-
     this.messageSub = this.subscribeToActiveMessages();
     this.deletedMessageSub = this.subscribeToActiveDeletedMessages();
     this.chatErrorSub = this.wsService
@@ -173,19 +229,45 @@ export class PrivateChatDialogComponent
       () => this.removeStaleTypingUsers(),
       2000,
     );
-
+    this.reactionSub = this.subscribeToActiveReactions();
+    this.reconnectSub = this.wsService
+      .onReconnect?.()
+      .subscribe(() => this.loadMessages());
     void this.initializeE2ee();
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    ++this.loadGeneration;
+    this.pendingLiveEvents.length = 0;
+    this.pendingReactionEvents = [];
     this.stopTyping();
     this.messageSub?.unsubscribe();
     this.deletedMessageSub?.unsubscribe();
     this.chatErrorSub?.unsubscribe();
     this.typingIndicatorSub?.unsubscribe();
     this.clearTypingTimers();
+    this.reactionSub?.unsubscribe();
+    this.reconnectSub?.unsubscribe();
+    this.loadMessagesSub?.unsubscribe();
   }
+  private subscribeToActiveReactions(): Subscription {
+    if (this.isGroupChat && this.groupId) {
+      return this.wsService
+        .subscribeToGroupReactions(this.groupId)
+        .subscribe((event) => {
+          if (event.groupId === this.groupId) {
+            void this.handleReactionEvent(event);
+          }
+        });
+    }
 
+    return this.wsService.subscribeToPrivateReactions().subscribe((event) => {
+      if (event.privateChatId === this.privateChatId) {
+        void this.handleReactionEvent(event);
+      }
+    });
+  }
   get chatTitle(): string {
     return this.isGroupChat ? this.username : `Chat with ${this.username}`;
   }
@@ -209,12 +291,19 @@ export class PrivateChatDialogComponent
       ? this.groupChatService.getMessages(conversationId)
       : this.chatService.getMessages(conversationId);
 
-    messages$.subscribe({
+    this.loadMessagesSub?.unsubscribe();
+    const generation = ++this.loadGeneration;
+    this.isLoadingHistory = true;
+    this.loadMessagesSub = messages$.subscribe({
       next: (msgs) => {
-        this.decryptMessages(msgs);
+        this.decryptMessages(msgs, generation);
         this.shouldScroll = true;
       },
       error: () => {
+        if (generation !== this.loadGeneration) {
+          return;
+        }
+        this.finishHistoryRefresh();
         console.error('Error loading messages for chat');
         this.toast.error('Chat load failed', 'Could not load messages.');
       },
@@ -347,7 +436,10 @@ export class PrivateChatDialogComponent
     }
   }
 
-  private decryptMessages(messages: ChatMessageDto[]): void {
+  private decryptMessages(
+    messages: ChatMessageDto[],
+    generation = this.loadGeneration,
+  ): void {
     Promise.all(
       messages.map(async (msg, index) => {
         try {
@@ -366,6 +458,9 @@ export class PrivateChatDialogComponent
       }),
     )
       .then((viewMessages) => {
+        if (generation !== this.loadGeneration) {
+          return;
+        }
         const successfulMessages = viewMessages.filter(
           (msg): msg is ChatMessageView => msg !== null,
         );
@@ -378,10 +473,16 @@ export class PrivateChatDialogComponent
         }
         this.formattedMessages.clear();
         this.messages = successfulMessages;
+        this.replayPendingReactions();
+        this.finishHistoryRefresh();
         this.applySearch();
         this.shouldScroll = true;
       })
       .catch((err) => {
+        if (generation !== this.loadGeneration) {
+          return;
+        }
+        this.finishHistoryRefresh();
         console.error(
           'Failed to decrypt one or more messages',
           this.activeConversationId,
@@ -395,6 +496,10 @@ export class PrivateChatDialogComponent
   }
 
   private handleDeletedMessage(event: ChatMessageDeletedDto): void {
+    this.enqueueLiveEvent({ kind: 'delete', event });
+  }
+
+  private applyDeletedMessage(event: ChatMessageDeletedDto): void {
     this.messages = this.messages.map((message) =>
       message.clientMessageId === event.clientMessageId
         ? {
@@ -412,36 +517,95 @@ export class PrivateChatDialogComponent
   }
 
   private decryptAndAppendMessage(message: ChatMessageDto): void {
-    if (this.isDuplicateMessage(message)) {
+    this.enqueueLiveEvent({ kind: 'message', message });
+  }
+
+  private finishHistoryRefresh(): void {
+    this.isLoadingHistory = false;
+    void this.drainLiveEvents();
+  }
+
+  private enqueueLiveEvent(event: LiveChatEvent): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.pendingLiveEvents.push(event);
+    void this.drainLiveEvents();
+  }
+
+  private async drainLiveEvents(): Promise<void> {
+    if (this.processingLiveEvents || this.isLoadingHistory || this.destroyed) {
       return;
     }
 
-    this.toViewMessage(message)
-      .then((viewMessage) => {
-        if (!viewMessage) {
-          console.warn(
-            'Failed to decrypt incoming message',
-            this.activeConversationId,
+    this.processingLiveEvents = true;
+    try {
+      // Keep the head event queued across awaits. A refresh may begin while
+      // decryption is in progress, so apply it only to the installed history.
+      while (
+        !this.isLoadingHistory &&
+        !this.destroyed &&
+        this.pendingLiveEvents.length > 0
+      ) {
+        const liveEvent = this.pendingLiveEvents[0];
+        try {
+          switch (liveEvent.kind) {
+            case 'message': {
+              if (this.isDuplicateMessage(liveEvent.message)) {
+                break;
+              }
+              const message = await (liveEvent.decrypted ??= this.toViewMessage(
+                liveEvent.message,
+              ));
+              if (this.isLoadingHistory || this.destroyed) {
+                return;
+              }
+              if (message && !this.isDuplicateMessage(liveEvent.message)) {
+                this.appendMessage(message);
+              }
+              break;
+            }
+            case 'delete':
+              this.applyDeletedMessage(liveEvent.event);
+              break;
+            case 'reaction': {
+              const emoji =
+                liveEvent.event.action === 'ADD'
+                  ? await (liveEvent.emoji ??= this.decryptReactionEmoji(
+                      liveEvent.event.e2eePayload,
+                    ))
+                  : null;
+              if (this.isLoadingHistory || this.destroyed) {
+                return;
+              }
+              this.processReactionEvent(liveEvent.event, emoji);
+              break;
+            }
+          }
+        } catch (err) {
+          console.error(
+            'Failed to process live chat event',
+            liveEvent.kind,
+            err,
           );
-          return;
         }
+        this.pendingLiveEvents.shift();
+      }
+    } finally {
+      this.processingLiveEvents = false;
+    }
+  }
 
-        this.messages.push(viewMessage);
+  private appendMessage(message: ChatMessageView): void {
+    this.messages.push(message);
+    this.replayPendingReactions();
 
-        if (viewMessage.senderUsername !== this.currentUsername) {
-          this.typingUsers.delete(viewMessage.senderUsername ?? '');
-        }
+    if (message.senderUsername !== this.currentUsername) {
+      this.typingUsers.delete(message.senderUsername ?? '');
+    }
 
-        this.applySearch();
-        this.shouldScroll = !this.searchQuery.trim();
-      })
-      .catch((err) => {
-        console.error(
-          'Error decrypting incoming message',
-          this.activeConversationId,
-          err,
-        );
-      });
+    this.applySearch();
+    this.shouldScroll = !this.searchQuery.trim();
   }
 
   private async toViewMessage(
@@ -479,8 +643,10 @@ export class PrivateChatDialogComponent
         ? 'Unable to decrypt message'
         : 'Encrypted message';
     }
+    const reactionGroups = await this.decryptReactions(message.reactions ?? []);
 
     return {
+      id: message.id,
       kind: stickerSrc ? kind : 'text',
       content,
       stickerId,
@@ -491,6 +657,7 @@ export class PrivateChatDialogComponent
       groupId: message.groupId || undefined,
       timestamp,
       clientMessageId: message.clientMessageId,
+      reactionGroups,
     };
   }
 
@@ -542,6 +709,28 @@ export class PrivateChatDialogComponent
       kind: 'text',
       text: plaintext,
     });
+  }
+
+  private async decryptReactions(
+    reactions: ChatMessageReactionDto[],
+  ): Promise<ReactionGroupView[]> {
+    let groups: ReactionGroupView[] = [];
+    for (const reaction of reactions) {
+      if (!reaction.reactionKey || !reaction.senderUsername) {
+        continue;
+      }
+      const emoji = await this.decryptReactionEmoji(reaction.e2eePayload);
+      if (!emoji) {
+        continue;
+      }
+      groups = this.applyReactionAddition(
+        groups,
+        emoji,
+        reaction.senderUsername,
+        reaction.reactionKey,
+      );
+    }
+    return groups;
   }
 
   private async sendEncryptedStickerMessage(
@@ -899,6 +1088,12 @@ export class PrivateChatDialogComponent
   }
 
   private isDuplicateMessage(message: ChatMessageDto): boolean {
+    if (
+      message.id != null &&
+      this.messages.some((existing) => existing.id === message.id)
+    ) {
+      return true;
+    }
     if (message.clientMessageId) {
       return this.messages.some(
         (existing) => existing.clientMessageId === message.clientMessageId,
@@ -1125,5 +1320,277 @@ export class PrivateChatDialogComponent
         );
       },
     });
+  }
+
+  /*methods related to the emoji-reaction inside chat/*group, chat/*private  */
+  getMessageReactionKey(msg: ChatMessageView): string {
+    if (msg.id != null) {
+      return `id:${msg.id}`;
+    }
+    if (msg.clientMessageId) {
+      return `cid:${msg.clientMessageId}`;
+    }
+    return `ts:${msg.timestamp}:${msg.senderUsername ?? ''}`;
+  }
+
+  toggleReactionMenu(msg: ChatMessageView, event?: Event): void {
+    const key = this.getMessageReactionKey(msg);
+    if (this.activeReactionMessageKey === key) {
+      this.closeMessageReactionMenu();
+    } else {
+      this.reactionTriggerEl =
+        (event?.currentTarget as HTMLElement | null) ?? null;
+      this.activeReactionMessageKey = key;
+      this.isReactionFullPickerOpen = false;
+      setTimeout(() => {
+        document
+          .querySelector<HTMLButtonElement>(
+            '.message-reaction-picker-bar .quick-reaction-btn',
+          )
+          ?.focus();
+      }, 0);
+    }
+  }
+
+  openFullReactionPicker(): void {
+    this.isReactionFullPickerOpen = !this.isReactionFullPickerOpen;
+  }
+
+  closeMessageReactionMenu(): void {
+    this.activeReactionMessageKey = null;
+    this.isReactionFullPickerOpen = false;
+    const trigger = this.reactionTriggerEl;
+    this.reactionTriggerEl = null;
+    trigger?.focus();
+  }
+
+  async toggleReaction(msg: ChatMessageView, emoji: string): Promise<void> {
+    if (msg.deleted || (msg.id == null && !msg.clientMessageId)) {
+      return;
+    }
+
+    const opKey = `${this.getMessageReactionKey(msg)}:${emoji}`;
+    if (this.inFlightReactions.has(opKey)) {
+      return;
+    }
+    this.inFlightReactions.add(opKey);
+
+    try {
+      const existing = (msg.reactionGroups ?? []).find(
+        (g) => g.emoji === emoji && g.reactedByCurrentUser,
+      );
+
+      if (existing) {
+        const keysToRemove =
+          existing.userKeys[this.currentUsername ?? ''] ?? [];
+        const allSent =
+          keysToRemove.length > 0 &&
+          keysToRemove.every((key) =>
+            this.wsService.sendReaction({
+              messageId: msg.id,
+              clientMessageId: msg.clientMessageId,
+              action: 'REMOVE',
+              reactionKey: key,
+            }),
+          );
+        if (!allSent) {
+          this.toast.error(
+            'Reaction not removed',
+            'Connection unavailable. Please try again.',
+          );
+        }
+        return;
+      }
+
+      await this.e2eeService.ensureDeviceRegistered();
+      this.devices = await this.fetchDevices();
+      if (!this.devices.length) {
+        this.devices = await this.fetchDevices(true);
+      }
+      if (!this.devices.length) {
+        this.toast.error(
+          'Reaction not sent',
+          'No recipient devices available for encryption.',
+        );
+        return;
+      }
+
+      const payload = await this.e2eeService.encryptForDevices(
+        JSON.stringify({ v: 1, type: 'reaction', emoji }),
+        this.devices,
+      );
+
+      const sent = this.wsService.sendReaction({
+        messageId: msg.id,
+        clientMessageId: msg.clientMessageId,
+        action: 'ADD',
+        reactionKey: crypto.randomUUID(),
+        e2eePayload: JSON.stringify(payload),
+        senderDeviceId: payload.senderDeviceId,
+      });
+      if (!sent) {
+        this.toast.error(
+          'Reaction not sent',
+          'Connection unavailable. Please try again.',
+        );
+      }
+    } catch (error) {
+      console.error('Failed to send encrypted reaction', error);
+      this.toast.error('Reaction failed', 'Could not encrypt reaction.');
+    } finally {
+      this.inFlightReactions.delete(opKey);
+      this.closeMessageReactionMenu();
+    }
+  }
+
+  private handleReactionEvent(event: ChatMessageReactionDto): void {
+    if (!event.reactionKey || !event.senderUsername) {
+      return;
+    }
+    this.enqueueLiveEvent({ kind: 'reaction', event });
+  }
+
+  private processReactionEvent(
+    event: ChatMessageReactionDto,
+    emoji: string | null,
+  ): void {
+    const target = this.messages.find(
+      (m) =>
+        (event.messageId != null && m.id === event.messageId) ||
+        (!!event.clientMessageId &&
+          m.clientMessageId === event.clientMessageId),
+    );
+    if (!target) {
+      if (this.pendingReactionEvents.length < 200) {
+        this.pendingReactionEvents.push({ event, emoji });
+      }
+      return;
+    }
+    if (!event.senderUsername) {
+      return;
+    }
+
+    const groups = [...(target.reactionGroups ?? [])];
+    if (event.action === 'REMOVE') {
+      target.reactionGroups = this.applyReactionRemoval(
+        groups,
+        event.senderUsername,
+        event.reactionKey,
+      );
+    } else if (emoji) {
+      target.reactionGroups = this.applyReactionAddition(
+        groups,
+        emoji,
+        event.senderUsername,
+        event.reactionKey,
+      );
+    }
+  }
+
+  private replayPendingReactions(): void {
+    const pending = this.pendingReactionEvents;
+    this.pendingReactionEvents = [];
+    for (const { event, emoji } of pending) {
+      this.processReactionEvent(event, emoji);
+    }
+  }
+
+  private async decryptReactionEmoji(
+    e2eePayload?: string,
+  ): Promise<string | null> {
+    if (!e2eePayload) {
+      return null;
+    }
+    const decrypted = await this.e2eeService.decryptPayload(e2eePayload);
+    if (!decrypted) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(decrypted) as { type?: string; emoji?: string };
+      if (parsed.type === 'reaction' && typeof parsed.emoji === 'string') {
+        return parsed.emoji;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  private applyReactionAddition(
+    groups: ReactionGroupView[],
+    emoji: string,
+    sender: string,
+    reactionKey: string,
+  ): ReactionGroupView[] {
+    const next = [...groups];
+    const idx = next.findIndex((g) => g.emoji === emoji);
+    if (idx >= 0) {
+      const existing = next[idx];
+      const existingSenderKeys = existing.userKeys[sender] ?? [];
+      const updatedSenderKeys = existingSenderKeys.includes(reactionKey)
+        ? existingSenderKeys
+        : [...existingSenderKeys, reactionKey];
+      const updatedUsers = existing.users.includes(sender)
+        ? existing.users
+        : [...existing.users, sender];
+      next[idx] = {
+        ...existing,
+        users: updatedUsers,
+        userKeys: {
+          ...existing.userKeys,
+          [sender]: updatedSenderKeys,
+        },
+        reactedByCurrentUser: updatedUsers.includes(this.currentUsername ?? ''),
+      };
+      return next;
+    }
+
+    next.push({
+      emoji,
+      users: [sender],
+      userKeys: { [sender]: [reactionKey] },
+      reactedByCurrentUser: sender === this.currentUsername,
+    });
+    return next;
+  }
+
+  private applyReactionRemoval(
+    groups: ReactionGroupView[],
+    sender: string,
+    reactionKey: string,
+  ): ReactionGroupView[] {
+    const next = [...groups];
+    const idx = next.findIndex((g) =>
+      (g.userKeys[sender] ?? []).includes(reactionKey),
+    );
+    if (idx === -1) {
+      return next;
+    }
+
+    const existing = next[idx];
+    const remainingKeys = (existing.userKeys[sender] ?? []).filter(
+      (k) => k !== reactionKey,
+    );
+    const updatedUserKeys = { ...existing.userKeys };
+    let updatedUsers = existing.users;
+
+    if (remainingKeys.length === 0) {
+      delete updatedUserKeys[sender];
+      updatedUsers = existing.users.filter((u) => u !== sender);
+    } else {
+      updatedUserKeys[sender] = remainingKeys;
+    }
+
+    if (updatedUsers.length === 0) {
+      next.splice(idx, 1);
+    } else {
+      next[idx] = {
+        ...existing,
+        users: updatedUsers,
+        userKeys: updatedUserKeys,
+        reactedByCurrentUser: updatedUsers.includes(this.currentUsername ?? ''),
+      };
+    }
+    return next;
   }
 }

@@ -87,6 +87,11 @@
       class="chat-message-list flex-1 overflow-y-auto p-4 space-y-2"
       #messageContainer
     >
+      <div
+        *ngIf="activeReactionMessageKey"
+        class="fixed inset-0 z-40"
+        (click)="closeMessageReactionMenu()"
+      ></div>
       <ng-container *ngFor="let msg of messages; let i = index">
         <!-- Day separator: not part of the iterated list, so search indexes stay 1:1 -->
         <div
@@ -103,7 +108,7 @@
         </div>
 
         <div
-          class="flex items-end mb-3"
+          class="group flex items-end mb-3"
           [ngClass]="{
             'justify-end': msg.senderUsername === currentUsername,
             'justify-start': msg.senderUsername !== currentUsername,
@@ -134,8 +139,73 @@
           </div>
 
           <div
+            *ngIf="msg.senderUsername === currentUsername && !msg.deleted"
+            class="message-actions-bar opacity-0 pointer-coarse:opacity-80 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+          >
+            <button
+              *ngIf="
+                (msg.id !== undefined && msg.id !== null) || msg.clientMessageId
+              "
+              type="button"
+              class="message-action-icon-btn"
+              (click)="toggleReactionMenu(msg, $event)"
+              [attr.aria-expanded]="
+                activeReactionMessageKey === getMessageReactionKey(msg)
+              "
+              aria-label="Add reaction"
+              title="Add reaction"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                class="w-3.5 h-3.5"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M8 14s1.5 2 4 2 4-2 4-2" stroke-linecap="round" />
+                <circle
+                  cx="9"
+                  cy="10"
+                  r="1"
+                  fill="currentColor"
+                  stroke="none"
+                />
+                <circle
+                  cx="15"
+                  cy="10"
+                  r="1"
+                  fill="currentColor"
+                  stroke="none"
+                />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="delete-message-inline message-action-icon-btn message-action-icon-btn--danger"
+              (click)="deleteMessage(msg)"
+              aria-label="Delete message"
+              title="Delete message"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                class="w-3.5 h-3.5"
+              >
+                <path
+                  d="M3 6h18M8 6V4h8v2m-1 0v14H9V6h6z"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+
+          <div
             #messageBubble
-            class="chat-bubble group max-w-[75%] px-4 py-2 rounded-xl text-sm break-words flex flex-col"
+            class="chat-bubble max-w-[75%] px-4 py-2 rounded-xl text-sm break-words flex flex-col"
             [ngClass]="{
               'my-message rounded-br-none bg-[var(--primary-color)] text-[var(--primary-color-text)]':
                 msg.senderUsername === currentUsername,
@@ -179,16 +249,6 @@
             <div
               class="message-time-row flex items-baseline gap-2 self-end mt-1"
             >
-              <button
-                *ngIf="msg.senderUsername === currentUsername && !msg.deleted"
-                type="button"
-                class="delete-message-inline text-[10px] opacity-0 pointer-coarse:opacity-70 group-hover:opacity-70 hover:!opacity-100 transition-opacity"
-                (click)="deleteMessage(msg)"
-                aria-label="Delete message"
-                title="Delete message"
-              >
-                Delete
-              </button>
               <div
                 class="message-time text-[10px] opacity-70"
                 [title]="msg.timestamp | date: 'medium'"
@@ -196,6 +256,141 @@
                 {{ msg.timestamp | date: "shortTime" }}
               </div>
             </div>
+
+            <div
+              *ngIf="
+                !msg.deleted &&
+                activeReactionMessageKey === getMessageReactionKey(msg)
+              "
+              class="message-reaction-picker-bar"
+              role="toolbar"
+              aria-label="Quick reactions"
+              (keydown.escape)="closeMessageReactionMenu()"
+            >
+              <button
+                *ngFor="let emoji of quickReactions"
+                type="button"
+                class="quick-reaction-btn"
+                (click)="toggleReaction(msg, emoji)"
+                [attr.aria-label]="'React with ' + emoji"
+              >
+                {{ emoji }}
+              </button>
+              <button
+                type="button"
+                class="quick-reaction-btn quick-reaction-more"
+                (click)="openFullReactionPicker()"
+                [attr.aria-expanded]="isReactionFullPickerOpen"
+                aria-label="More emojis"
+                title="More emojis"
+              >
+                +
+              </button>
+            </div>
+
+            <div
+              *ngIf="
+                !msg.deleted &&
+                activeReactionMessageKey === getMessageReactionKey(msg) &&
+                isReactionFullPickerOpen
+              "
+              class="message-full-emoji-picker"
+              (keydown.escape)="closeMessageReactionMenu()"
+            >
+              <div class="message-full-emoji-header">
+                <span>React to message</span>
+                <button
+                  type="button"
+                  class="message-full-emoji-close"
+                  (click)="closeMessageReactionMenu()"
+                  aria-label="Close reaction picker"
+                >
+                  ×
+                </button>
+              </div>
+              <app-emoji-picker
+                [storageKey]="currentUsername || 'anonymous'"
+                (emojiSelected)="toggleReaction(msg, $event)"
+              ></app-emoji-picker>
+            </div>
+
+            <div
+              *ngIf="!msg.deleted && msg.reactionGroups?.length"
+              class="message-reactions-row flex flex-wrap gap-1 mt-1.5"
+              role="group"
+              aria-label="Message reactions"
+            >
+              <button
+                *ngFor="let group of msg.reactionGroups"
+                type="button"
+                class="reaction-pill"
+                [class.reaction-pill--active]="group.reactedByCurrentUser"
+                (click)="toggleReaction(msg, group.emoji)"
+                [attr.aria-pressed]="group.reactedByCurrentUser"
+                [attr.aria-label]="
+                  group.reactedByCurrentUser
+                    ? group.emoji +
+                      ' ' +
+                      group.users.length +
+                      ' reactions, click to remove your reaction'
+                    : group.emoji +
+                      ' ' +
+                      group.users.length +
+                      ' reactions, click to react'
+                "
+                [title]="group.users.join(', ')"
+              >
+                <span>{{ group.emoji }}</span>
+                <span class="reaction-pill-count">{{
+                  group.users.length
+                }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            *ngIf="
+              msg.senderUsername !== currentUsername &&
+              !msg.deleted &&
+              ((msg.id !== undefined && msg.id !== null) || msg.clientMessageId)
+            "
+            class="message-actions-bar opacity-0 pointer-coarse:opacity-80 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+          >
+            <button
+              type="button"
+              class="message-action-icon-btn"
+              (click)="toggleReactionMenu(msg, $event)"
+              [attr.aria-expanded]="
+                activeReactionMessageKey === getMessageReactionKey(msg)
+              "
+              aria-label="Add reaction"
+              title="Add reaction"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                class="w-3.5 h-3.5"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M8 14s1.5 2 4 2 4-2 4-2" stroke-linecap="round" />
+                <circle
+                  cx="9"
+                  cy="10"
+                  r="1"
+                  fill="currentColor"
+                  stroke="none"
+                />
+                <circle
+                  cx="15"
+                  cy="10"
+                  r="1"
+                  fill="currentColor"
+                  stroke="none"
+                />
+              </svg>
+            </button>
           </div>
 
           <div

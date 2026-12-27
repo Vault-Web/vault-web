@@ -7,7 +7,14 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import vaultWeb.dtos.ChatMessageDto;
 import vaultWeb.dtos.DeviceDto;
 import vaultWeb.dtos.GroupDto;
@@ -22,6 +29,7 @@ import vaultWeb.repositories.ChatMessageRepository;
 import vaultWeb.repositories.DeviceRepository;
 import vaultWeb.repositories.GroupMemberRepository;
 import vaultWeb.security.annotations.AdminOnly;
+import vaultWeb.services.ChatService;
 import vaultWeb.services.GroupService;
 import vaultWeb.services.auth.AuthService;
 
@@ -42,6 +50,7 @@ public class GroupController {
   private final GroupMemberRepository groupMemberRepository;
   private final DeviceRepository deviceRepository;
   private final ChatMessageRepository chatMessageRepository;
+  private final ChatService chatService;
 
   /**
    * Retrieves all public groups.
@@ -137,33 +146,19 @@ public class GroupController {
       summary = "Get all messages of a group chat",
       description =
           """
-                    Retrieves all messages from a group chat.
-                    - The current user must be a group member.
-                    - Messages are ordered chronologically by timestamp.
-                    - Message content remains end-to-end encrypted and is never decrypted by the server.
-                    """)
+      Retrieves all messages from a group chat.
+      - The current user must be a group member.
+      - Messages are ordered chronologically by timestamp.
+      - Message content remains end-to-end encrypted and is never decrypted by the server.
+      """)
   public ResponseEntity<List<ChatMessageDto>> getGroupMessages(
       @PathVariable Long id, Authentication authentication) {
     User currentUser = getAuthenticatedGroupMember(id, authentication);
     List<ChatMessage> messages =
         chatMessageRepository.findByGroupIdAndDeletedFalseOrderByTimestampAsc(id);
-
-    List<ChatMessageDto> response =
-        messages.stream()
-            .map(
-                message -> {
-                  ChatMessageDto dto = new ChatMessageDto();
-                  dto.setE2eePayload(message.getE2eePayload());
-                  dto.setTimestamp(message.getTimestamp().toString());
-                  dto.setGroupId(id);
-                  dto.setPrivateChatId(null);
-                  dto.setSenderId(message.getSender().getId());
-                  dto.setSenderUsername(message.getSender().getUsername());
-                  dto.setSenderDeviceId(message.getSenderDeviceId());
-                  return dto;
-                })
-            .toList();
-
+    // Use shared batch mapper so message IDs and encrypted reactions are included
+    // on history load without triggering lazy poll expansion.
+    List<ChatMessageDto> response = chatService.toDtosWithReactions(messages, false);
     return ResponseEntity.ok(response);
   }
 

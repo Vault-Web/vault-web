@@ -18,12 +18,14 @@ import org.springframework.stereotype.Controller;
 import vaultWeb.dtos.ChatErrorDto;
 import vaultWeb.dtos.ChatMessageDeletedDto;
 import vaultWeb.dtos.ChatMessageDto;
+import vaultWeb.dtos.ChatMessageReactionDto;
 import vaultWeb.dtos.MessageStatusUpdateDto;
 import vaultWeb.exceptions.PrivateMessageSendException;
 import vaultWeb.exceptions.UnauthorizedException;
 import vaultWeb.exceptions.notfound.PrivateChatNotFoundException;
 import vaultWeb.exceptions.notfound.UserNotFoundException;
 import vaultWeb.models.ChatMessage;
+import vaultWeb.models.PrivateChat;
 import vaultWeb.models.enums.MessageStatus;
 import vaultWeb.repositories.GroupMemberRepository;
 import vaultWeb.repositories.PrivateChatRepository;
@@ -168,6 +170,34 @@ public class ChatController {
       recipients.forEach(
           user ->
               messagingTemplate.convertAndSendToUser(user, "/queue/private/deleted", responseDto));
+    }
+  }
+
+  /*
+   * Processes an encrypted emoji reaction add/remove and broadcasts
+   * the update live to authorized group or private chat participants.
+   */
+  @MessageMapping("/chat.reaction")
+  public void handleReaction(
+      @Valid @Payload ChatMessageReactionDto reactionDto, Principal principal) {
+    if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+      throw new UnauthorizedException("User not authenticated");
+    }
+    ChatMessageReactionDto result = chatService.applyReaction(reactionDto, principal.getName());
+    if (result.getGroupId() != null) {
+      messagingTemplate.convertAndSend(
+          "/topic/group/" + result.getGroupId() + "/reactions", result);
+    } else if (result.getPrivateChatId() != null) {
+      PrivateChat chat =
+          privateChatRepository
+              .findById(result.getPrivateChatId())
+              .orElseThrow(() -> new PrivateChatNotFoundException("Private chat not found"));
+
+      Set<String> recipients = new LinkedHashSet<>();
+      recipients.add(chat.getUser1().getUsername());
+      recipients.add(chat.getUser2().getUsername());
+      recipients.forEach(
+          user -> messagingTemplate.convertAndSendToUser(user, "/queue/private/reactions", result));
     }
   }
 

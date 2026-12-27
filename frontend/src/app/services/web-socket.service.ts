@@ -5,9 +5,10 @@ import { ChatMessageDto } from '../models/dtos/ChatMessageDto';
 import { TypingIndicatorDto } from '../models/dtos/TypingIndicatorDto';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
-import { Observable, Observer } from 'rxjs';
+import { Observable, Observer, Subject } from 'rxjs';
 import { ChatMessageDeletedDto } from '../models/dtos/ChatMessageDeletedDto';
 import { ChatErrorDto } from '../models/dtos/ChatErrorDto';
+import { ChatMessageReactionDto } from '../models/dtos/ChatMessageReactionDto';
 
 @Injectable({
   providedIn: 'root',
@@ -18,6 +19,8 @@ export class WebSocketService {
   private reconnectPromise: Promise<void> | null = null;
   private connectCallbacks: (() => void)[] = [];
   private privateSubscriptions: (() => void)[] = [];
+  private hasConnectedOnce = false;
+  private readonly reconnectSubject = new Subject<void>();
   private hostUrl = environment.mainHostAddress;
 
   constructor(private auth: AuthService) {
@@ -48,6 +51,11 @@ export class WebSocketService {
             );
           }
         });
+        if (this.hasConnectedOnce) {
+          this.reconnectSubject.next();
+        } else {
+          this.hasConnectedOnce = true;
+        }
       },
       onDisconnect: () => {
         this.connected = false;
@@ -65,6 +73,10 @@ export class WebSocketService {
     });
 
     this.client.activate();
+  }
+
+  onReconnect(): Observable<void> {
+    return this.reconnectSubject.asObservable();
   }
 
   ensureConnected(timeoutMs = 6000): Promise<boolean> {
@@ -272,6 +284,62 @@ export class WebSocketService {
     return this.createReconnectableSubscription<ChatMessageDeletedDto>(
       (observer) => this.subscribeToDeletedGroupInternal(groupId, observer),
     );
+  }
+
+  sendReaction(reaction: ChatMessageReactionDto): boolean {
+    if (this.connected) {
+      this.client?.publish({
+        destination: '/app/chat.reaction',
+        body: JSON.stringify(reaction),
+      });
+      return true;
+    } else {
+      console.warn('WebSocket not connected yet. Reaction not sent.');
+      return false;
+    }
+  }
+
+  subscribeToPrivateReactions(): Observable<ChatMessageReactionDto> {
+    return this.createReconnectableSubscription<ChatMessageReactionDto>(
+      (observer) => this.subscribeToPrivateReactionsInternal(observer),
+    );
+  }
+
+  private subscribeToPrivateReactionsInternal(
+    observer: Observer<ChatMessageReactionDto>,
+  ) {
+    const subscription = this.client?.subscribe(
+      '/user/queue/private/reactions',
+      (message) => {
+        const event = JSON.parse(message.body) as ChatMessageReactionDto;
+        observer.next(event);
+      },
+    );
+
+    return () => subscription?.unsubscribe();
+  }
+
+  subscribeToGroupReactions(
+    groupId: number,
+  ): Observable<ChatMessageReactionDto> {
+    return this.createReconnectableSubscription<ChatMessageReactionDto>(
+      (observer) => this.subscribeToGroupReactionsInternal(groupId, observer),
+    );
+  }
+
+  private subscribeToGroupReactionsInternal(
+    groupId: number,
+    observer: Observer<ChatMessageReactionDto>,
+  ) {
+    const subscription = this.client?.subscribe(
+      `/topic/group/${groupId}/reactions`,
+      (message) => {
+        const event = JSON.parse(message.body) as ChatMessageReactionDto;
+        observer.next(event);
+      },
+    );
+
+    return () => subscription?.unsubscribe();
   }
 
   private subscribeToDeletedGroupInternal(
