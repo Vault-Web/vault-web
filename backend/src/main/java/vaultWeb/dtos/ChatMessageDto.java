@@ -31,4 +31,6 @@ public class ChatMessageDto {
   private MessageStatus status;
   private String deliveredAt;
   private String readAt;
+  private String editedAt;
+  private boolean edited;
 }

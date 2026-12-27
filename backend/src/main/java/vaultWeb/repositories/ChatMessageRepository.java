@@ -71,4 +71,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
       @Param("readerId") Long readerId,
       @Param("read") MessageStatus read,
       @Param("now") Instant now);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  Optional<ChatMessage> findWithLockById(Long id);
 }

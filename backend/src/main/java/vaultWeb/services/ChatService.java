@@ -1,6 +1,7 @@
 package vaultWeb.services;
 
 import jakarta.persistence.EntityNotFoundException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -8,11 +9,12 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vaultWeb.dtos.ChatMessageDto;
-import vaultWeb.dtos.ChatMessageReactionDto;
+import vaultWeb.dtos.ChatMessageEditedDto;
 import vaultWeb.exceptions.UnauthorizedException;
 import vaultWeb.exceptions.notfound.GroupNotFoundException;
 import vaultWeb.exceptions.notfound.PrivateChatNotFoundException;
@@ -51,6 +53,9 @@ import vaultWeb.repositories.UserRepository;
 @Service
 @RequiredArgsConstructor
 public class ChatService {
+
+  @Value("${app.chat.edit-window-minutes:15}")
+  private long editWindowMinutes = 15;
 
   private final ChatMessageRepository chatMessageRepository;
   private final UserRepository userRepository;
@@ -193,6 +198,10 @@ public class ChatService {
         dto.setPoll(pollService.toResponseDto(message.getPoll()));
       }
     }
+    if (message.getEditedAt() != null) {
+      dto.setEditedAt(message.getEditedAt().toString());
+      dto.setEdited(true);
+    }
 
     return dto;
   }
@@ -251,149 +260,63 @@ public class ChatService {
     return saved;
   }
 
-  /*
-   * Maps messages to DTOs and attaches their encrypted reactions
-   * in a single batch query so history endpoints avoid N+1 lookups.
-   */
-  @Transactional(readOnly = true)
-  public List<ChatMessageDto> toDtosWithReactions(List<ChatMessage> messages) {
-    return toDtosWithReactions(messages, true);
-  }
-
-  @Transactional(readOnly = true)
-  public List<ChatMessageDto> toDtosWithReactions(List<ChatMessage> messages, boolean includePoll) {
-    if (messages.isEmpty()) {
-      return List.of();
-    }
-    List<Long> messageIds = messages.stream().map(ChatMessage::getId).toList();
-    Map<Long, List<ChatMessageReactionDto>> reactionsByMessage =
-        chatMessageReactionRepository.findByMessageIdInOrderByCreatedAtAsc(messageIds).stream()
-            .collect(
-                Collectors.groupingBy(
-                    r -> r.getMessage().getId(),
-                    Collectors.mapping(
-                        r -> toReactionDto(r, ReactionAction.ADD), Collectors.toList())));
-    return messages.stream()
-        .map(
-            message -> {
-              ChatMessageDto dto = toDto(message, includePoll);
-              dto.setReactions(
-                  reactionsByMessage.getOrDefault(message.getId(), Collections.emptyList()));
-              return dto;
-            })
-        .toList();
-  }
-
-  private ChatMessageReactionDto toReactionDto(
-      ChatMessageReaction reaction, ReactionAction action) {
-    ChatMessage message = reaction.getMessage();
-    ChatMessageReactionDto dto = new ChatMessageReactionDto();
-    dto.setMessageId(message.getId());
-    dto.setClientMessageId(message.getClientMessageId());
-    dto.setGroupId(message.getGroup() != null ? message.getGroup().getId() : null);
-    dto.setPrivateChatId(
-        message.getPrivateChat() != null ? message.getPrivateChat().getId() : null);
-    dto.setSenderUsername(reaction.getUser().getUsername());
-    dto.setAction(action);
-    dto.setReactionKey(reaction.getReactionKey());
-    dto.setE2eePayload(reaction.getE2eePayload());
-    dto.setSenderDeviceId(reaction.getSenderDeviceId());
-    dto.setCreatedAt(reaction.getCreatedAt().toString());
-    return dto;
-  }
-
-  /*
-   * Persists or removes an encrypted reaction for the authenticated participant,
-   * enforcing the target message's chat membership boundary, idempotent adds,
-   * and sender-scoped removals.
-   */
-  @Transactional
-  public ChatMessageReactionDto applyReaction(ChatMessageReactionDto dto, String currentUsername) {
-    if (currentUsername == null || currentUsername.isBlank()) {
-      throw new UnauthorizedException("User not authenticated");
-    }
-    if (dto.getAction() == null) {
-      throw new IllegalArgumentException("Reaction action is required");
-    }
-    if (dto.getReactionKey() == null || dto.getReactionKey().isBlank()) {
-      throw new IllegalArgumentException("Reaction key is required");
-    }
-
-    ChatMessage message = resolveTargetMessage(dto);
-    if (message.isDeleted()) {
-      throw new EntityNotFoundException("Chat message not found");
-    }
-    authorizeMessageParticipant(message, currentUsername);
-    User sender =
-        userRepository
-            .findByUsername(currentUsername)
-            .orElseThrow(() -> new UserNotFoundException("Sender not found by username"));
-    if (dto.getAction() == ReactionAction.ADD) {
-      if (dto.getE2eePayload() == null
-          || dto.getE2eePayload().isBlank()
-          || dto.getSenderDeviceId() == null
-          || dto.getSenderDeviceId().isBlank()) {
-        throw new IllegalArgumentException(
-            "Missing end-to-end encrypted payload or sender device ID");
-      }
-      chatMessageReactionRepository.insertIfAbsent(
-          message.getId(),
-          sender.getId(),
-          dto.getReactionKey(),
-          dto.getE2eePayload(),
-          dto.getSenderDeviceId(),
-          Instant.now());
-
-      ChatMessageReaction saved =
-          chatMessageReactionRepository
-              .findByMessageIdAndUserIdAndReactionKey(
-                  message.getId(), sender.getId(), dto.getReactionKey())
-              .orElseThrow(
-                  () -> new IllegalStateException("Reaction could not be persisted or loaded"));
-      return toReactionDto(saved, ReactionAction.ADD);
-    }
-    chatMessageReactionRepository.deleteByMessageIdAndUserIdAndReactionKey(
-        message.getId(), sender.getId(), dto.getReactionKey());
-    ChatMessageReactionDto removed = new ChatMessageReactionDto();
-    removed.setMessageId(message.getId());
-    removed.setClientMessageId(message.getClientMessageId());
-    removed.setGroupId(message.getGroup() != null ? message.getGroup().getId() : null);
-    removed.setPrivateChatId(
-        message.getPrivateChat() != null ? message.getPrivateChat().getId() : null);
-    removed.setSenderUsername(currentUsername);
-    removed.setAction(ReactionAction.REMOVE);
-    removed.setReactionKey(dto.getReactionKey());
-    removed.setCreatedAt(Instant.now().toString());
-    return removed;
-  }
-
-  private ChatMessage resolveTargetMessage(ChatMessageReactionDto dto) {
-    if (dto.getMessageId() != null) {
+  private ChatMessage resolveMessageWithLock(Long messageId, String clientMessageId) {
+    if (clientMessageId != null && !clientMessageId.isBlank()) {
       return chatMessageRepository
-          .findById(dto.getMessageId())
+          .findWithLockByClientMessageId(clientMessageId)
           .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
     }
-    if (dto.getClientMessageId() != null && !dto.getClientMessageId().isBlank()) {
+    if (messageId != null) {
       return chatMessageRepository
-          .findByClientMessageId(dto.getClientMessageId())
+          .findWithLockById(messageId)
           .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
     }
     throw new IllegalArgumentException("Target message ID is required");
   }
 
-  private void authorizeMessageParticipant(ChatMessage message, String username) {
-    if (message.getGroup() != null) {
-      if (!groupMemberRepository.existsByGroupIdAndUserUsername(
-          message.getGroup().getId(), username)) {
-        throw new AccessDeniedException("Not allowed to react to messages in this group");
-      }
-    } else if (message.getPrivateChat() != null) {
-      if (!privateChatRepository.existsByIdAndParticipantUsername(
-          message.getPrivateChat().getId(), username)) {
-        throw new AccessDeniedException("Not allowed to react to messages in this private chat");
-      }
-    } else {
-      throw new IllegalStateException("Message has no chat context");
+  @Transactional
+  public ChatMessageEditedDto editMessage(ChatMessageEditedDto dto, String currentUsername) {
+    if (currentUsername == null || currentUsername.isBlank()) {
+      throw new UnauthorizedException("User not authenticated");
     }
+    if (dto.getE2eePayload() == null
+        || dto.getE2eePayload().isBlank()
+        || dto.getSenderDeviceId() == null
+        || dto.getSenderDeviceId().isBlank()) {
+      throw new IllegalArgumentException(
+          "Missing end-to-end encrypted payload or sender device ID");
+    }
+    ChatMessage message = resolveMessageWithLock(dto.getMessageId(), dto.getClientMessageId());
+    if (message.isDeleted()) {
+      throw new EntityNotFoundException("Chat message not found");
+    }
+    if (!message.getSender().getUsername().equals(currentUsername)) {
+      throw new AccessDeniedException("You can only edit your own messages");
+    }
+    MessageType type =
+        message.getMessageType() != null ? message.getMessageType() : MessageType.TEXT;
+    if (type != MessageType.TEXT) {
+      throw new IllegalArgumentException("Only text messages can be edited");
+    }
+    if (editWindowMinutes > 0
+        && message.getTimestamp() != null
+        && Instant.now()
+            .isAfter(message.getTimestamp().plus(Duration.ofMinutes(editWindowMinutes)))) {
+      throw new IllegalArgumentException("Message edit window has expired");
+    }
+    Instant now = Instant.now();
+    message.setE2eePayload(dto.getE2eePayload());
+    message.setSenderDeviceId(dto.getSenderDeviceId());
+    message.setEditedAt(now);
+    ChatMessage saved = chatMessageRepository.save(message);
+    ChatMessageEditedDto result = new ChatMessageEditedDto();
+    result.setMessageId(saved.getId());
+    result.setClientMessageId(saved.getClientMessageId());
+    result.setGroupId(saved.getGroup() != null ? saved.getGroup().getId() : null);
+    result.setPrivateChatId(saved.getPrivateChat() != null ? saved.getPrivateChat().getId() : null);
+    result.setE2eePayload(saved.getE2eePayload());
+    result.setSenderDeviceId(saved.getSenderDeviceId());
+    result.setEditedAt(saved.getEditedAt().toString());
+    return result;
   }
 }

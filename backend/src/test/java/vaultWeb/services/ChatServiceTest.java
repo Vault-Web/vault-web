@@ -22,7 +22,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 import vaultWeb.dtos.ChatMessageDto;
-import vaultWeb.dtos.ChatMessageReactionDto;
+import vaultWeb.dtos.ChatMessageEditedDto;
 import vaultWeb.dtos.PollResponseDto;
 import vaultWeb.exceptions.notfound.GroupNotFoundException;
 import vaultWeb.exceptions.notfound.PrivateChatNotFoundException;
@@ -538,148 +538,91 @@ class ChatServiceTest {
   }
 
   @Test
-  void shouldRejectReaction_whenUserIsNotGroupMember() {
-    User sender = createUser(1L, "alice");
+  void shouldEditOwnTextMessage_andSetEditedAt() {
+    User alice = createUser(1L, "alice");
     Group group = createGroup(10L);
     ChatMessage message = new ChatMessage();
-    message.setId(50L);
-    message.setSender(sender);
+    message.setId(70L);
+    message.setSender(alice);
     message.setGroup(group);
-
-    ChatMessageReactionDto dto = new ChatMessageReactionDto();
-    dto.setMessageId(50L);
-    dto.setAction(ReactionAction.ADD);
-    dto.setReactionKey("rk-thumbs-up");
+    message.setClientMessageId("cid-70");
+    message.setMessageType(MessageType.TEXT);
+    message.setTimestamp(java.time.Instant.now().minusSeconds(60));
+    message.setE2eePayload("old-payload");
+    message.setSenderDeviceId("old-dev");
+    ChatMessageEditedDto dto = new ChatMessageEditedDto();
+    dto.setClientMessageId("cid-70");
     dto.setE2eePayload(VALID_E2EE_PAYLOAD);
     dto.setSenderDeviceId(SENDER_DEVICE_ID);
 
-    when(chatMessageRepository.findById(50L)).thenReturn(Optional.of(message));
-    when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "outsider")).thenReturn(false);
+    when(chatMessageRepository.findWithLockByClientMessageId("cid-70"))
+        .thenReturn(Optional.of(message));
+    when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(inv -> inv.getArgument(0));
 
-    assertThrows(AccessDeniedException.class, () -> chatService.applyReaction(dto, "outsider"));
-    verify(chatMessageReactionRepository, never()).saveAndFlush(any());
-  }
-
-  @Test
-  void shouldNotDuplicateReaction_whenSameReactionAddedTwice() {
-    User sender = createUser(1L, "alice");
-    Group group = createGroup(10L);
-    ChatMessage message = new ChatMessage();
-    message.setId(50L);
-    message.setSender(sender);
-    message.setGroup(group);
-
-    ChatMessageReaction existing =
-        ChatMessageReaction.builder()
-            .id(1L)
-            .message(message)
-            .user(sender)
-            .reactionKey("rk-thumbs-up")
-            .e2eePayload(VALID_E2EE_PAYLOAD)
-            .senderDeviceId(SENDER_DEVICE_ID)
-            .createdAt(java.time.Instant.parse("2026-04-01T10:00:00Z"))
-            .build();
-
-    ChatMessageReactionDto dto = new ChatMessageReactionDto();
-    dto.setMessageId(50L);
-    dto.setAction(ReactionAction.ADD);
-    dto.setReactionKey("rk-thumbs-up");
-    dto.setE2eePayload(VALID_E2EE_PAYLOAD);
-    dto.setSenderDeviceId(SENDER_DEVICE_ID);
-
-    when(chatMessageRepository.findById(50L)).thenReturn(Optional.of(message));
-    when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "alice")).thenReturn(true);
-    when(userRepository.findByUsername("alice")).thenReturn(Optional.of(sender));
-    when(chatMessageReactionRepository.insertIfAbsent(
-            eq(50L),
-            eq(1L),
-            eq("rk-thumbs-up"),
-            eq(VALID_E2EE_PAYLOAD),
-            eq(SENDER_DEVICE_ID),
-            any()))
-        .thenReturn(0);
-    when(chatMessageReactionRepository.findByMessageIdAndUserIdAndReactionKey(
-            50L, 1L, "rk-thumbs-up"))
-        .thenReturn(Optional.of(existing));
-
-    ChatMessageReactionDto result = chatService.applyReaction(dto, "alice");
-
-    assertEquals(ReactionAction.ADD, result.getAction());
-    assertEquals("alice", result.getSenderUsername());
+    ChatMessageEditedDto result = chatService.editMessage(dto, "alice");
     assertEquals(VALID_E2EE_PAYLOAD, result.getE2eePayload());
-    verify(chatMessageReactionRepository, never()).saveAndFlush(any());
+    assertEquals(SENDER_DEVICE_ID, result.getSenderDeviceId());
+    assertNotNull(result.getEditedAt());
+    assertNotNull(message.getEditedAt());
+    verify(chatMessageRepository).save(message);
   }
 
   @Test
-  void shouldSaveNewReaction_whenPrivateChatParticipantReacts() {
+  void shouldRejectEdit_whenUserIsNotSender() {
     User alice = createUser(1L, "alice");
-    User bob = createUser(2L, "bob");
-    PrivateChat privateChat = createPrivateChat(7L, alice, bob);
+    Group group = createGroup(10L);
     ChatMessage message = new ChatMessage();
-    message.setId(55L);
+    message.setId(71L);
     message.setSender(alice);
-    message.setPrivateChat(privateChat);
-
-    ChatMessageReactionDto dto = new ChatMessageReactionDto();
-    dto.setMessageId(55L);
-    dto.setAction(ReactionAction.ADD);
-    dto.setReactionKey("rk-fire");
+    message.setGroup(group);
+    message.setClientMessageId("cid-71");
+    message.setMessageType(MessageType.TEXT);
+    message.setTimestamp(java.time.Instant.now());
+    ChatMessageEditedDto dto = new ChatMessageEditedDto();
+    dto.setClientMessageId("cid-71");
     dto.setE2eePayload(VALID_E2EE_PAYLOAD);
     dto.setSenderDeviceId(SENDER_DEVICE_ID);
 
-    when(chatMessageRepository.findById(55L)).thenReturn(Optional.of(message));
-    when(privateChatRepository.existsByIdAndParticipantUsername(7L, "bob")).thenReturn(true);
-    when(userRepository.findByUsername("bob")).thenReturn(Optional.of(bob));
-    ChatMessageReaction persisted =
-        ChatMessageReaction.builder()
-            .id(2L)
-            .message(message)
-            .user(bob)
-            .reactionKey("rk-fire")
-            .e2eePayload(VALID_E2EE_PAYLOAD)
-            .senderDeviceId(SENDER_DEVICE_ID)
-            .createdAt(java.time.Instant.parse("2026-04-01T10:00:00Z"))
-            .build();
-    when(chatMessageReactionRepository.insertIfAbsent(
-            eq(55L), eq(2L), eq("rk-fire"), eq(VALID_E2EE_PAYLOAD), eq(SENDER_DEVICE_ID), any()))
-        .thenReturn(1);
-    when(chatMessageReactionRepository.findByMessageIdAndUserIdAndReactionKey(55L, 2L, "rk-fire"))
-        .thenReturn(Optional.of(persisted));
-
-    ChatMessageReactionDto result = chatService.applyReaction(dto, "bob");
-
-    assertEquals(ReactionAction.ADD, result.getAction());
-    assertEquals(7L, result.getPrivateChatId());
-    assertEquals("bob", result.getSenderUsername());
-    verify(chatMessageReactionRepository)
-        .insertIfAbsent(
-            eq(55L), eq(2L), eq("rk-fire"), eq(VALID_E2EE_PAYLOAD), eq(SENDER_DEVICE_ID), any());
+    when(chatMessageRepository.findWithLockByClientMessageId("cid-71"))
+        .thenReturn(Optional.of(message));
+    assertThrows(AccessDeniedException.class, () -> chatService.editMessage(dto, "bob"));
+    verify(chatMessageRepository, never()).save(any());
   }
 
   @Test
-  void shouldRemoveOnlySendersOwnReaction() {
+  void shouldRejectEdit_whenMessageIsDeleted() {
     User alice = createUser(1L, "alice");
-    User bob = createUser(2L, "bob");
-    PrivateChat privateChat = createPrivateChat(7L, alice, bob);
     ChatMessage message = new ChatMessage();
-    message.setId(55L);
+    message.setId(72L);
     message.setSender(alice);
-    message.setPrivateChat(privateChat);
+    message.setClientMessageId("cid-72");
+    message.setDeleted(true);
+    ChatMessageEditedDto dto = new ChatMessageEditedDto();
+    dto.setClientMessageId("cid-72");
+    dto.setE2eePayload(VALID_E2EE_PAYLOAD);
+    dto.setSenderDeviceId(SENDER_DEVICE_ID);
+    when(chatMessageRepository.findWithLockByClientMessageId("cid-72"))
+        .thenReturn(Optional.of(message));
+    assertThrows(EntityNotFoundException.class, () -> chatService.editMessage(dto, "alice"));
+    verify(chatMessageRepository, never()).save(any());
+  }
 
-    ChatMessageReactionDto dto = new ChatMessageReactionDto();
-    dto.setMessageId(55L);
-    dto.setAction(ReactionAction.REMOVE);
-    dto.setReactionKey("rk-fire");
-
-    when(chatMessageRepository.findById(55L)).thenReturn(Optional.of(message));
-    when(privateChatRepository.existsByIdAndParticipantUsername(7L, "bob")).thenReturn(true);
-    when(userRepository.findByUsername("bob")).thenReturn(Optional.of(bob));
-
-    ChatMessageReactionDto result = chatService.applyReaction(dto, "bob");
-
-    assertEquals(ReactionAction.REMOVE, result.getAction());
-    assertEquals("bob", result.getSenderUsername());
-    verify(chatMessageReactionRepository)
-        .deleteByMessageIdAndUserIdAndReactionKey(55L, 2L, "rk-fire");
+  @Test
+  void shouldRejectEdit_whenEditWindowExpired() {
+    User alice = createUser(1L, "alice");
+    ChatMessage message = new ChatMessage();
+    message.setId(73L);
+    message.setSender(alice);
+    message.setClientMessageId("cid-73");
+    message.setMessageType(MessageType.TEXT);
+    message.setTimestamp(java.time.Instant.now().minus(java.time.Duration.ofMinutes(20)));
+    ChatMessageEditedDto dto = new ChatMessageEditedDto();
+    dto.setClientMessageId("cid-73");
+    dto.setE2eePayload(VALID_E2EE_PAYLOAD);
+    dto.setSenderDeviceId(SENDER_DEVICE_ID);
+    when(chatMessageRepository.findWithLockByClientMessageId("cid-73"))
+        .thenReturn(Optional.of(message));
+    assertThrows(IllegalArgumentException.class, () -> chatService.editMessage(dto, "alice"));
+    verify(chatMessageRepository, never()).save(any());
   }
 }

@@ -18,7 +18,7 @@ import org.springframework.stereotype.Controller;
 import vaultWeb.dtos.ChatErrorDto;
 import vaultWeb.dtos.ChatMessageDeletedDto;
 import vaultWeb.dtos.ChatMessageDto;
-import vaultWeb.dtos.ChatMessageReactionDto;
+import vaultWeb.dtos.ChatMessageEditedDto;
 import vaultWeb.dtos.MessageStatusUpdateDto;
 import vaultWeb.exceptions.PrivateMessageSendException;
 import vaultWeb.exceptions.UnauthorizedException;
@@ -275,5 +275,26 @@ public class ChatController {
     String clientMessageId =
         ex instanceof PrivateMessageSendException sendEx ? sendEx.getClientMessageId() : null;
     return new ChatErrorDto(ex.getMessage(), clientMessageId);
+  }
+
+  @MessageMapping("/chat.edit")
+  public void editMessage(@Valid @Payload ChatMessageEditedDto editedDto, Principal principal) {
+    if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+      throw new UnauthorizedException("User not authenticated");
+    }
+    ChatMessageEditedDto result = chatService.editMessage(editedDto, principal.getName());
+    if (result.getGroupId() != null) {
+      messagingTemplate.convertAndSend("/topic/group/" + result.getGroupId() + "/edited", result);
+    } else if (result.getPrivateChatId() != null) {
+      PrivateChat chat =
+          privateChatRepository
+              .findById(result.getPrivateChatId())
+              .orElseThrow(() -> new PrivateChatNotFoundException("Private chat not found"));
+      Set<String> recipients = new LinkedHashSet<>();
+      recipients.add(chat.getUser1().getUsername());
+      recipients.add(chat.getUser2().getUsername());
+      recipients.forEach(
+          user -> messagingTemplate.convertAndSendToUser(user, "/queue/private/edited", result));
+    }
   }
 }
