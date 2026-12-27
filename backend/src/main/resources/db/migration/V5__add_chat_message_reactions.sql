@@ -14,8 +14,8 @@ CREATE INDEX idx_chat_message_reaction_message_id ON chat_message_reaction(messa
 id unique primary key for each reaction 
 message_id which chat_message was reacted on message deletion this will also be deleted
 user_id which vault_user reacted
-reaction_key client derived opaqure key hash of the emoji
-e222_payload end to end encrypted emoji payload same sa chat_message.e22_payload
+reaction_key opaque client-generated UUID identifying a reaction
+e2ee_payload end-to-end encrypted emoji payload, as in chat_message.e2ee_payload
 created_at when the reaction was added
 idx_chat_message_reaction_message_id db index on message_id to fetch it faster
 */

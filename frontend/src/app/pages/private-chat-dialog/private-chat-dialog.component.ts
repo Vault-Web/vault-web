@@ -104,6 +104,24 @@ interface ChatMessageView {
   reactionGroups?: ReactionGroupView[];
 }
 
+type LiveChatEvent =
+  | {
+      kind: 'message';
+      message: ChatMessageDto;
+      decrypted?: Promise<ChatMessageView | null>;
+    }
+  | { kind: 'delete'; event: ChatMessageDeletedDto }
+  | {
+      kind: 'reaction';
+      event: ChatMessageReactionDto;
+      emoji?: Promise<string | null>;
+    };
+
+interface PendingReaction {
+  event: ChatMessageReactionDto;
+  emoji: string | null;
+}
+
 @Component({
   selector: 'app-private-chat-dialog',
   standalone: true,
@@ -139,8 +157,10 @@ export class PrivateChatDialogComponent
   private loadMessagesSub?: Subscription;
   private loadGeneration = 0;
   private isLoadingHistory = false;
-  private pendingReactionEvents: ChatMessageReactionDto[] = [];
-  private reactionQueue: Promise<void> = Promise.resolve();
+  private readonly pendingLiveEvents: LiveChatEvent[] = [];
+  private pendingReactionEvents: PendingReaction[] = [];
+  private processingLiveEvents = false;
+  private destroyed = false;
   private reactionTriggerEl: HTMLElement | null = null;
   private readonly inFlightReactions = new Set<string>();
 
@@ -217,6 +237,10 @@ export class PrivateChatDialogComponent
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    ++this.loadGeneration;
+    this.pendingLiveEvents.length = 0;
+    this.pendingReactionEvents = [];
     this.stopTyping();
     this.messageSub?.unsubscribe();
     this.deletedMessageSub?.unsubscribe();
@@ -279,8 +303,7 @@ export class PrivateChatDialogComponent
         if (generation !== this.loadGeneration) {
           return;
         }
-        this.isLoadingHistory = false;
-        this.pendingReactionEvents = [];
+        this.finishHistoryRefresh();
         console.error('Error loading messages for chat');
         this.toast.error('Chat load failed', 'Could not load messages.');
       },
@@ -450,16 +473,16 @@ export class PrivateChatDialogComponent
         }
         this.formattedMessages.clear();
         this.messages = successfulMessages;
-        this.isLoadingHistory = false;
-        if (this.pendingReactionEvents.length > 0) {
-          const buffered = this.pendingReactionEvents;
-          this.pendingReactionEvents = [];
-          buffered.forEach((ev) => void this.handleReactionEvent(ev));
-        }
+        this.replayPendingReactions();
+        this.finishHistoryRefresh();
         this.applySearch();
         this.shouldScroll = true;
       })
       .catch((err) => {
+        if (generation !== this.loadGeneration) {
+          return;
+        }
+        this.finishHistoryRefresh();
         console.error(
           'Failed to decrypt one or more messages',
           this.activeConversationId,
@@ -473,6 +496,10 @@ export class PrivateChatDialogComponent
   }
 
   private handleDeletedMessage(event: ChatMessageDeletedDto): void {
+    this.enqueueLiveEvent({ kind: 'delete', event });
+  }
+
+  private applyDeletedMessage(event: ChatMessageDeletedDto): void {
     this.messages = this.messages.map((message) =>
       message.clientMessageId === event.clientMessageId
         ? {
@@ -490,37 +517,95 @@ export class PrivateChatDialogComponent
   }
 
   private decryptAndAppendMessage(message: ChatMessageDto): void {
-    if (this.isDuplicateMessage(message)) {
+    this.enqueueLiveEvent({ kind: 'message', message });
+  }
+
+  private finishHistoryRefresh(): void {
+    this.isLoadingHistory = false;
+    void this.drainLiveEvents();
+  }
+
+  private enqueueLiveEvent(event: LiveChatEvent): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.pendingLiveEvents.push(event);
+    void this.drainLiveEvents();
+  }
+
+  private async drainLiveEvents(): Promise<void> {
+    if (this.processingLiveEvents || this.isLoadingHistory || this.destroyed) {
       return;
     }
 
-    this.toViewMessage(message)
-      .then((viewMessage) => {
-        if (!viewMessage) {
-          console.warn(
-            'Failed to decrypt incoming message',
-            this.activeConversationId,
+    this.processingLiveEvents = true;
+    try {
+      // Keep the head event queued across awaits. A refresh may begin while
+      // decryption is in progress, so apply it only to the installed history.
+      while (
+        !this.isLoadingHistory &&
+        !this.destroyed &&
+        this.pendingLiveEvents.length > 0
+      ) {
+        const liveEvent = this.pendingLiveEvents[0];
+        try {
+          switch (liveEvent.kind) {
+            case 'message': {
+              if (this.isDuplicateMessage(liveEvent.message)) {
+                break;
+              }
+              const message = await (liveEvent.decrypted ??= this.toViewMessage(
+                liveEvent.message,
+              ));
+              if (this.isLoadingHistory || this.destroyed) {
+                return;
+              }
+              if (message && !this.isDuplicateMessage(liveEvent.message)) {
+                this.appendMessage(message);
+              }
+              break;
+            }
+            case 'delete':
+              this.applyDeletedMessage(liveEvent.event);
+              break;
+            case 'reaction': {
+              const emoji =
+                liveEvent.event.action === 'ADD'
+                  ? await (liveEvent.emoji ??= this.decryptReactionEmoji(
+                      liveEvent.event.e2eePayload,
+                    ))
+                  : null;
+              if (this.isLoadingHistory || this.destroyed) {
+                return;
+              }
+              this.processReactionEvent(liveEvent.event, emoji);
+              break;
+            }
+          }
+        } catch (err) {
+          console.error(
+            'Failed to process live chat event',
+            liveEvent.kind,
+            err,
           );
-          return;
         }
+        this.pendingLiveEvents.shift();
+      }
+    } finally {
+      this.processingLiveEvents = false;
+    }
+  }
 
-        this.messages.push(viewMessage);
-        this.replayPendingReactionsForMessage(viewMessage);
+  private appendMessage(message: ChatMessageView): void {
+    this.messages.push(message);
+    this.replayPendingReactions();
 
-        if (viewMessage.senderUsername !== this.currentUsername) {
-          this.typingUsers.delete(viewMessage.senderUsername ?? '');
-        }
+    if (message.senderUsername !== this.currentUsername) {
+      this.typingUsers.delete(message.senderUsername ?? '');
+    }
 
-        this.applySearch();
-        this.shouldScroll = !this.searchQuery.trim();
-      })
-      .catch((err) => {
-        console.error(
-          'Error decrypting incoming message',
-          this.activeConversationId,
-          err,
-        );
-      });
+    this.applySearch();
+    this.shouldScroll = !this.searchQuery.trim();
   }
 
   private async toViewMessage(
@@ -1003,6 +1088,12 @@ export class PrivateChatDialogComponent
   }
 
   private isDuplicateMessage(message: ChatMessageDto): boolean {
+    if (
+      message.id != null &&
+      this.messages.some((existing) => existing.id === message.id)
+    ) {
+      return true;
+    }
     if (message.clientMessageId) {
       return this.messages.some(
         (existing) => existing.clientMessageId === message.clientMessageId,
@@ -1352,25 +1443,17 @@ export class PrivateChatDialogComponent
     }
   }
 
-  private handleReactionEvent(event: ChatMessageReactionDto): Promise<void> {
-    if (this.isLoadingHistory) {
-      this.pendingReactionEvents.push(event);
-      return Promise.resolve();
-    }
-    this.reactionQueue = this.reactionQueue
-      .then(() => this.processReactionEvent(event))
-      .catch((err) => {
-        console.error('Failed to process reaction event', err);
-      });
-    return this.reactionQueue;
-  }
-
-  private async processReactionEvent(
-    event: ChatMessageReactionDto,
-  ): Promise<void> {
+  private handleReactionEvent(event: ChatMessageReactionDto): void {
     if (!event.reactionKey || !event.senderUsername) {
       return;
     }
+    this.enqueueLiveEvent({ kind: 'reaction', event });
+  }
+
+  private processReactionEvent(
+    event: ChatMessageReactionDto,
+    emoji: string | null,
+  ): void {
     const target = this.messages.find(
       (m) =>
         (event.messageId != null && m.id === event.messageId) ||
@@ -1379,8 +1462,11 @@ export class PrivateChatDialogComponent
     );
     if (!target) {
       if (this.pendingReactionEvents.length < 200) {
-        this.pendingReactionEvents.push(event);
+        this.pendingReactionEvents.push({ event, emoji });
       }
+      return;
+    }
+    if (!event.senderUsername) {
       return;
     }
 
@@ -1391,40 +1477,22 @@ export class PrivateChatDialogComponent
         event.senderUsername,
         event.reactionKey,
       );
-      return;
+    } else if (emoji) {
+      target.reactionGroups = this.applyReactionAddition(
+        groups,
+        emoji,
+        event.senderUsername,
+        event.reactionKey,
+      );
     }
-
-    const emoji = await this.decryptReactionEmoji(event.e2eePayload);
-    if (!emoji) {
-      return;
-    }
-
-    target.reactionGroups = this.applyReactionAddition(
-      groups,
-      emoji,
-      event.senderUsername,
-      event.reactionKey,
-    );
   }
 
-  private replayPendingReactionsForMessage(message: ChatMessageView): void {
-    if (this.pendingReactionEvents.length === 0) {
-      return;
+  private replayPendingReactions(): void {
+    const pending = this.pendingReactionEvents;
+    this.pendingReactionEvents = [];
+    for (const { event, emoji } of pending) {
+      this.processReactionEvent(event, emoji);
     }
-    const matching: ChatMessageReactionDto[] = [];
-    const remaining: ChatMessageReactionDto[] = [];
-    for (const ev of this.pendingReactionEvents) {
-      const matchesId = ev.messageId != null && ev.messageId === message.id;
-      const matchesClientId =
-        !!ev.clientMessageId && ev.clientMessageId === message.clientMessageId;
-      if (matchesId || matchesClientId) {
-        matching.push(ev);
-      } else {
-        remaining.push(ev);
-      }
-    }
-    this.pendingReactionEvents = remaining;
-    matching.forEach((ev) => void this.handleReactionEvent(ev));
   }
 
   private async decryptReactionEmoji(

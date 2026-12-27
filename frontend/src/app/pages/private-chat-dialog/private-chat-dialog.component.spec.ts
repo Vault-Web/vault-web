@@ -1280,6 +1280,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
   let component: PrivateChatDialogComponent;
   let privateReactions: Subject<ChatMessageReactionDto>;
   let privateMessages: Subject<ChatMessageDto>;
+  let deletedMessages: Subject<ChatMessageDeletedDto>;
   let reconnectEvents: Subject<void>;
   let wsService: jasmine.SpyObj<WebSocketService>;
   let chatService: jasmine.SpyObj<PrivateChatService>;
@@ -1288,6 +1289,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
   beforeEach(async () => {
     privateReactions = new Subject<ChatMessageReactionDto>();
     privateMessages = new Subject<ChatMessageDto>();
+    deletedMessages = new Subject<ChatMessageDeletedDto>();
     reconnectEvents = new Subject<void>();
     wsService = jasmine.createSpyObj<WebSocketService>('WebSocketService', [
       'subscribeToPrivateMessages',
@@ -1311,7 +1313,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
     );
     wsService.subscribeToGroupMessages.and.returnValue(of<ChatMessageDto>());
     wsService.subscribeToDeletedPrivateMessages.and.returnValue(
-      of<ChatMessageDeletedDto>(),
+      deletedMessages.asObservable(),
     );
     wsService.subscribeToDeletedGroupMessages.and.returnValue(
       of<ChatMessageDeletedDto>(),
@@ -1568,6 +1570,193 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
     expect(component.messages[0].reactionGroups?.[0].users).toEqual(['bob']);
   }));
 
+  function message(
+    id: number,
+    overrides: Partial<ChatMessageDto> = {},
+  ): ChatMessageDto {
+    return {
+      id,
+      clientMessageId: 'cid-' + id,
+      privateChatId: 10,
+      senderUsername: 'bob',
+      timestamp: '2026-12-24T00:00:00Z',
+      content: 'message ' + id,
+      ...overrides,
+    };
+  }
+
+  function reaction(
+    id: number,
+    action: 'ADD' | 'REMOVE' = 'ADD',
+  ): ChatMessageReactionDto {
+    return {
+      messageId: id,
+      clientMessageId: 'cid-' + id,
+      privateChatId: 10,
+      senderUsername: 'bob',
+      action,
+      reactionKey: 'rk-' + id,
+      e2eePayload: 'reaction-payload',
+    };
+  }
+
+  function startHistoryRefresh(): Subject<ChatMessageDto[]> {
+    const history$ = new Subject<ChatMessageDto[]>();
+    chatService.getMessages.and.returnValue(history$.asObservable());
+    reconnectEvents.next();
+    return history$;
+  }
+
+  it('replays messages received during history refresh without duplicating messages in the snapshot', fakeAsync(() => {
+    const history$ = startHistoryRefresh();
+
+    privateMessages.next(message(401));
+    privateMessages.next(message(402));
+    privateMessages.next(message(402));
+    history$.next([message(401)]);
+    history$.complete();
+    flushMicrotasks();
+
+    expect(component.messages.map((m) => m.id)).toEqual([401, 402]);
+  }));
+
+  it('does not append a message twice when live decryption finishes after history installation', fakeAsync(() => {
+    let resolveLive!: (val: string | null) => void;
+    e2eeService.decryptPayload.and.callFake(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveLive = resolve;
+        }),
+    );
+    privateMessages.next(message(403, { e2eePayload: 'live-payload' }));
+    flushMicrotasks();
+
+    const history$ = startHistoryRefresh();
+    history$.next([message(403)]);
+    history$.complete();
+    flushMicrotasks();
+    expect(component.messages.map((m) => m.id)).toEqual([403]);
+
+    resolveLive(JSON.stringify({ v: 2, kind: 'text', text: 'live message' }));
+    flushMicrotasks();
+
+    expect(component.messages.map((m) => m.id)).toEqual([403]);
+  }));
+
+  it('retains a live message whose ongoing decryption finishes during a history refresh', fakeAsync(() => {
+    let resolveLive!: (val: string | null) => void;
+    e2eeService.decryptPayload.and.callFake(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveLive = resolve;
+        }),
+    );
+    privateMessages.next(message(404, { e2eePayload: 'live-payload' }));
+    flushMicrotasks();
+
+    const history$ = startHistoryRefresh();
+    resolveLive(JSON.stringify({ v: 2, kind: 'text', text: 'live message' }));
+    flushMicrotasks();
+
+    history$.next([message(405)]);
+    history$.complete();
+    flushMicrotasks();
+
+    expect(component.messages.map((m) => m.id)).toEqual([405, 404]);
+    expect(component.messages[1].content).toBe('live message');
+    expect(e2eeService.decryptPayload.calls.count()).toBe(1);
+  }));
+
+  it('replays ordered message, reaction and deletion events after history decryption', fakeAsync(() => {
+    let resolveHistory!: (val: string | null) => void;
+    e2eeService.decryptPayload.and.callFake((payload: string) => {
+      if (payload === 'history-payload') {
+        return new Promise<string | null>((resolve) => {
+          resolveHistory = resolve;
+        });
+      }
+      return Promise.resolve(
+        JSON.stringify({ v: 1, type: 'reaction', emoji: '👍' }),
+      );
+    });
+    const history$ = startHistoryRefresh();
+    history$.next([message(406, { e2eePayload: 'history-payload' })]);
+    history$.complete();
+
+    privateMessages.next(message(407));
+    privateReactions.next(reaction(407));
+    privateReactions.next(reaction(407, 'REMOVE'));
+    deletedMessages.next({ clientMessageId: 'cid-406' });
+    deletedMessages.next({ clientMessageId: 'cid-407' });
+    flushMicrotasks();
+
+    resolveHistory(
+      JSON.stringify({ v: 2, kind: 'text', text: 'history message' }),
+    );
+    flushMicrotasks();
+
+    expect(component.messages.map((m) => m.id)).toEqual([406, 407]);
+    expect(
+      component.messages.every(
+        (m) => m.deleted && m.content === 'Message deleted',
+      ),
+    ).toBeTrue();
+    expect(component.messages[1].reactionGroups).toEqual([]);
+  }));
+
+  it('replays buffered live events against the existing messages when history loading fails', fakeAsync(() => {
+    privateMessages.next(message(408));
+    flushMicrotasks();
+    const history$ = startHistoryRefresh();
+
+    privateReactions.next(reaction(408));
+    privateMessages.next(message(409));
+    deletedMessages.next({ clientMessageId: 'cid-409' });
+    history$.error(new Error('history unavailable'));
+    flushMicrotasks();
+
+    expect(component.messages.map((m) => m.id)).toEqual([408, 409]);
+    expect(component.messages[0].reactionGroups?.[0].users).toEqual(['bob']);
+    expect(component.messages[1].deleted).toBeTrue();
+  }));
+
+  it('applies a reaction that started decrypting before the refresh to the replacement message', fakeAsync(() => {
+    privateMessages.next(message(410));
+    flushMicrotasks();
+    let resolveReaction!: (val: string | null) => void;
+    e2eeService.decryptPayload.and.callFake(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveReaction = resolve;
+        }),
+    );
+    privateReactions.next(reaction(410));
+    flushMicrotasks();
+
+    const history$ = startHistoryRefresh();
+    history$.next([message(410)]);
+    history$.complete();
+    flushMicrotasks();
+
+    resolveReaction(JSON.stringify({ v: 1, type: 'reaction', emoji: '👍' }));
+    flushMicrotasks();
+
+    expect(component.messages[0].reactionGroups?.[0].users).toEqual(['bob']);
+  }));
+
+  it('replays a reaction received before its message before later reaction events', fakeAsync(() => {
+    privateReactions.next(reaction(411));
+    flushMicrotasks();
+    const history$ = startHistoryRefresh();
+    privateReactions.next(reaction(411, 'REMOVE'));
+
+    history$.next([message(411)]);
+    history$.complete();
+    flushMicrotasks();
+
+    expect(component.messages[0].reactionGroups).toEqual([]);
+  }));
+
   it('ignores stale overlapping history refreshes so newer state is not overwritten', fakeAsync(() => {
     const firstHistory$ = new Subject<ChatMessageDto[]>();
     const secondHistory$ = new Subject<ChatMessageDto[]>();
@@ -1594,6 +1783,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
     );
 
     reconnectEvents.next();
+    privateMessages.next(message(303));
     reconnectEvents.next();
 
     // Newer refresh resolves first
@@ -1624,7 +1814,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
     firstHistory$.complete();
     flushMicrotasks();
 
-    expect(component.messages.length).toBe(1);
+    expect(component.messages.map((m) => m.id)).toEqual([302, 303]);
     expect(component.messages[0].content).toBe('fresh');
   }));
 });
