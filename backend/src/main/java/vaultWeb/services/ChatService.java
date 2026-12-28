@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vaultWeb.dtos.ChatMessageDto;
 import vaultWeb.dtos.ChatMessageEditedDto;
+import vaultWeb.dtos.ChatMessageReactionDto;
 import vaultWeb.exceptions.UnauthorizedException;
 import vaultWeb.exceptions.notfound.GroupNotFoundException;
 import vaultWeb.exceptions.notfound.PrivateChatNotFoundException;
