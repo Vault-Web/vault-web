@@ -37,6 +37,7 @@ import { EmojiPickerComponent } from './emoji-picker/emoji-picker.component';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { renderChatMarkdown } from './chat-markdown';
 import { dayLabel, isSameLocalDay } from './chat-day-separator';
+import { ChatMessageEditedDto } from '../../models/dtos/ChatMessageEditedDto';
 
 interface ChatMessageView {
   kind: 'text' | 'sticker';
@@ -50,6 +51,8 @@ interface ChatMessageView {
   timestamp: string;
   clientMessageId?: string;
   deleted?: boolean;
+  editedAt?: string;
+  edited?: boolean;
 }
 
 interface EncryptedMessageBodyV1 {
@@ -172,6 +175,13 @@ export class PrivateChatDialogComponent
   >;
   private messageSub?: Subscription;
   private deletedMessageSub?: Subscription;
+  private editedMessageSub?: Subscription;
+  editingMessageKey: string | null = null;
+  editingText = '';
+  isSavingEdit = false;
+  editErrorMessage = '';
+  private readonly maxEditLength = 4000;
+  private readonly maxEditLenght = 4000;
   private typingIndicatorSub?: Subscription;
   private chatErrorSub?: Subscription;
 
@@ -218,6 +228,7 @@ export class PrivateChatDialogComponent
     this.loadMessages();
     this.messageSub = this.subscribeToActiveMessages();
     this.deletedMessageSub = this.subscribeToActiveDeletedMessages();
+    this.editedMessageSub = this.subscribeToActiveEditedMessages();
     this.chatErrorSub = this.wsService
       .subscribeToChatErrors()
       .subscribe((event) => this.handleChatError(event));
@@ -244,13 +255,57 @@ export class PrivateChatDialogComponent
     this.stopTyping();
     this.messageSub?.unsubscribe();
     this.deletedMessageSub?.unsubscribe();
+    this.editedMessageSub?.unsubscribe();
     this.chatErrorSub?.unsubscribe();
     this.typingIndicatorSub?.unsubscribe();
     this.clearTypingTimers();
-    this.reactionSub?.unsubscribe();
-    this.reconnectSub?.unsubscribe();
-    this.loadMessagesSub?.unsubscribe();
   }
+  private subscribeToActiveEditedMessages(): Subscription {
+    if (this.isGroupChat && this.groupId) {
+      return this.wsService
+        .subscribeToGroupEditedMessages(this.groupId)
+        .subscribe((event) => {
+          if (event.groupId === this.groupId) {
+            void this.handleEditedMessage(event);
+          }
+        });
+    }
+    return this.wsService
+      .subscribeToPrivateEditedMessages()
+      .subscribe((event) => {
+        if (event.privateChatId === this.privateChatId) {
+          void this.handleEditedMessage(event);
+        }
+      });
+  }
+  private async handleEditedMessage(
+    event: ChatMessageEditedDto,
+  ): Promise<void> {
+    const target = this.messages.find(
+      (msg) =>
+        Boolean(event.clientMessageId) &&
+        msg.clientMessageId === event.clientMessageId,
+    );
+    if (!target || !event.e2eePayload) {
+      return;
+    }
+    try {
+      const decrypted = await this.e2eeService.decryptPayload(
+        event.e2eePayload,
+      );
+      const parsed = this.parseDecryptedMessageBody(decrypted);
+      if (!parsed.text) {
+        return;
+      }
+      target.content = parsed.text;
+      target.editedAt = event.editedAt ?? new Date().toISOString();
+      target.edited = true;
+      this.applySearch();
+    } catch (err) {
+      console.error('Failed to decrypt edited message', err);
+    }
+  }
+
   private subscribeToActiveReactions(): Subscription {
     if (this.isGroupChat && this.groupId) {
       return this.wsService
@@ -268,6 +323,7 @@ export class PrivateChatDialogComponent
       }
     });
   }
+
   get chatTitle(): string {
     return this.isGroupChat ? this.username : `Chat with ${this.username}`;
   }
@@ -657,7 +713,8 @@ export class PrivateChatDialogComponent
       groupId: message.groupId || undefined,
       timestamp,
       clientMessageId: message.clientMessageId,
-      reactionGroups,
+      editedAt: message.editedAt,
+      edited: message.edited ?? Boolean(message.editedAt),
     };
   }
 
@@ -825,7 +882,102 @@ export class PrivateChatDialogComponent
       this.toast.error('Message failed', 'Could not send message.');
     }
   }
-
+  getMessageKey(msg: ChatMessageView): string {
+    return (
+      msg.clientMessageId ?? `${msg.senderUsername ?? ''}:${msg.timestamp}`
+    );
+  }
+  canEditMessage(msg: ChatMessageView): boolean {
+    return (
+      msg.senderUsername === this.currentUsername &&
+      !msg.deleted &&
+      msg.kind === 'text' &&
+      Boolean(msg.clientMessageId)
+    );
+  }
+  startEditing(msg: ChatMessageView): void {
+    if (!this.canEditMessage(msg)) return;
+    this.editingMessageKey = this.getMessageKey(msg);
+    this.editingText = msg.content;
+    this.editErrorMessage = '';
+  }
+  cancelEditing(): void {
+    this.editingMessageKey = null;
+    this.editingText = '';
+    this.editErrorMessage = '';
+    this.isSavingEdit = false;
+  }
+  async saveEdit(msg: ChatMessageView): Promise<void> {
+    if (this.isSavingEdit || !this.canEditMessage(msg)) return;
+    const trimmed = this.editingText.trim();
+    if (!trimmed) {
+      this.editErrorMessage = 'Message cannot be empty';
+      return;
+    }
+    if (trimmed.length > this.maxEditLenght) {
+      this.editErrorMessage = `Message cannot exceed ${this.maxEditLenght} characters`;
+      return;
+    }
+    if (trimmed === msg.content) {
+      this.cancelEditing();
+      return;
+    }
+    this.isSavingEdit = true;
+    this.editErrorMessage = '';
+    try {
+      await this.e2eeService.ensureDeviceRegistered();
+      this.devices = await this.fetchDevices();
+      if (!this.devices.length) {
+        this.devices = await this.fetchDevices(true);
+        if (!this.devices.length) {
+          this.toast.error(
+            'Edit Failed',
+            'No recipient devices available for encryption.',
+          );
+          return;
+        }
+      }
+      const encryptedBody: EncryptedTextMessageBodyV2 = {
+        v: 2,
+        kind: 'text',
+        text: trimmed,
+        clientTimestamp: msg.timestamp,
+      };
+      const payload = await this.e2eeService.encryptForDevices(
+        JSON.stringify(encryptedBody),
+        this.devices,
+      );
+      const isConnected = await this.wsService.ensureConnected();
+      if (!isConnected) {
+        this.toast.error(
+          'Edit Failed',
+          'Connection unavailable. Please try again',
+        );
+        return;
+      }
+      const dto: ChatMessageEditedDto = {
+        clientMessageId: msg.clientMessageId,
+        groupId: this.isGroupChat ? this.groupId : null,
+        privateChatId: this.isGroupChat ? null : this.privateChatId,
+        e2eePayload: JSON.stringify(payload),
+        senderDeviceId: payload.senderDeviceId,
+      };
+      const sent = this.wsService.sendEditMessage(dto);
+      if (!sent) {
+        this.toast.error(
+          'Edit Failed',
+          'Connection unavailable. Please try again',
+        );
+        return;
+      }
+      this.cancelEditing();
+    } catch (err) {
+      console.error('Failed to edit message', err);
+      this.toast.error('Edit Failed', 'Could not update message');
+    } finally {
+      this.isSavingEdit = false;
+    }
+  }
   private async refreshDevices(): Promise<void> {
     this.devices = await this.fetchDevices(true);
   }

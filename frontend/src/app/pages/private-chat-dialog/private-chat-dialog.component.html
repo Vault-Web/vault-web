@@ -239,21 +239,94 @@
                   [alt]="msg.stickerLabel || msg.content"
                   loading="lazy"
                 />
-                <div
-                  *ngSwitchDefault
-                  [innerHTML]="formatMessage(msg.content)"
-                ></div>
+                <ng-container *ngSwitchDefault>
+                  <div
+                    *ngIf="
+                      editingMessageKey === getMessageKey(msg);
+                      else readOnlyMessage
+                    "
+                    class="message-edit-box flex flex-col gap-1.5 min-w-[200px]"
+                  >
+                    <input
+                      type="text"
+                      class="message-edit-input"
+                      [(ngModel)]="editingText"
+                      [disabled]="isSavingEdit"
+                      (keydown.enter)="saveEdit(msg)"
+                      (keydown.escape)="cancelEditing()"
+                      aria-label="Edit message text"
+                    />
+                    <div
+                      *ngIf="editErrorMessage"
+                      class="message-edit-error text-[11px]"
+                    >
+                      {{ editErrorMessage }}
+                    </div>
+                    <div
+                      class="message-edit-actions flex justify-end gap-2 text-[11px]"
+                    >
+                      <button
+                        type="button"
+                        class="message-edit-btn"
+                        [disabled]="isSavingEdit"
+                        (click)="cancelEditing()"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        class="message-edit-btn message-edit-btn--save"
+                        [disabled]="isSavingEdit"
+                        (click)="saveEdit(msg)"
+                      >
+                        {{ isSavingEdit ? "Saving..." : "Save" }}
+                      </button>
+                    </div>
+                  </div>
+                  <ng-template #readOnlyMessage>
+                    <div [innerHTML]="formatMessage(msg.content)"></div>
+                  </ng-template>
+                </ng-container>
               </ng-container>
             </ng-template>
 
             <div
               class="message-time-row flex items-baseline gap-2 self-end mt-1"
             >
+              <button
+                *ngIf="canEditMessage(msg)"
+                type="button"
+                class="edit-message-inline text-[10px] opacity-0 pointer-coarse:opacity-70 group-hover:opacity-70 hover:!opacity-100 transition-opacity"
+                (click)="startEditing(msg)"
+                aria-label="Edit message"
+                title="Edit message"
+              >
+                Edit
+              </button>
+              <button
+                *ngIf="msg.senderUsername === currentUsername && !msg.deleted"
+                type="button"
+                class="delete-message-inline text-[10px] opacity-0 pointer-coarse:opacity-70 group-hover:opacity-70 hover:!opacity-100 transition-opacity"
+                (click)="deleteMessage(msg)"
+                aria-label="Delete message"
+                title="Delete message"
+              >
+                Delete
+              </button>
               <div
                 class="message-time text-[10px] opacity-70"
                 [title]="msg.timestamp | date: 'medium'"
               >
                 {{ msg.timestamp | date: "shortTime" }}
+                <span
+                  *ngIf="msg.edited"
+                  class="message-edited-badge"
+                  [title]="
+                    msg.editedAt ? (msg.editedAt | date: 'medium') : 'Edited'
+                  "
+                >
+                  (edited)
+                </span>
               </div>
             </div>
 

@@ -10,4 +10,6 @@ export interface ChatMessageDto {
   e2eePayload?: string;
   clientMessageId?: string;
   reactions?: ChatMessageReactionDto[];
+  editedAt?: string;
+  edited?: boolean;
 }

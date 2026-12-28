@@ -8,6 +8,7 @@ import { AuthService } from './auth.service';
 import { Observable, Observer, Subject } from 'rxjs';
 import { ChatMessageDeletedDto } from '../models/dtos/ChatMessageDeletedDto';
 import { ChatErrorDto } from '../models/dtos/ChatErrorDto';
+import { ChatMessageEditedDto } from '../models/dtos/ChatMessageEditedDto';
 import { ChatMessageReactionDto } from '../models/dtos/ChatMessageReactionDto';
 
 @Injectable({
@@ -221,7 +222,37 @@ export class WebSocketService {
       (observer) => this.subscribeToDeletedPrivateInternal(observer),
     );
   }
+  sendEditMessage(edited: ChatMessageEditedDto): boolean {
+    if (this.connected) {
+      this.client?.publish({
+        destination: '/app/chat.edit',
+        body: JSON.stringify(edited),
+      });
+      return true;
+    } else {
+      console.warn('WebSocket not connected yet. Message edit not sent.');
+      return false;
+    }
+  }
+  subscribeToPrivateEditedMessages(): Observable<ChatMessageEditedDto> {
+    return this.createReconnectableSubscription<ChatMessageEditedDto>(
+      (observer) => this.subscribeToPrivateEditedInternal(observer),
+    );
+  }
 
+  private subscribeToPrivateEditedInternal(
+    observer: Observer<ChatMessageEditedDto>,
+  ) {
+    const subscription = this.client?.subscribe(
+      '/user/queue/private/edited',
+      (message) => {
+        const event = JSON.parse(message.body) as ChatMessageEditedDto;
+        observer.next(event);
+      },
+    );
+
+    return () => subscription?.unsubscribe();
+  }
   private subscribeToDeletedPrivateInternal(
     observer: Observer<ChatMessageDeletedDto>,
   ) {
@@ -259,7 +290,28 @@ export class WebSocketService {
       (observer) => this.subscribeToTypingInternal(observer),
     );
   }
+  subscribeToGroupEditedMessages(
+    groupId: number,
+  ): Observable<ChatMessageEditedDto> {
+    return this.createReconnectableSubscription<ChatMessageEditedDto>(
+      (observer) => this.subscribeToGroupEditedInternal(groupId, observer),
+    );
+  }
 
+  private subscribeToGroupEditedInternal(
+    groupId: number,
+    observer: Observer<ChatMessageEditedDto>,
+  ) {
+    const subscription = this.client?.subscribe(
+      `/topic/group/${groupId}/edited`,
+      (message) => {
+        const event = JSON.parse(message.body) as ChatMessageEditedDto;
+        observer.next(event);
+      },
+    );
+
+    return () => subscription?.unsubscribe();
+  }
   private subscribeToTypingInternal(observer: Observer<TypingIndicatorDto>) {
     const subscription = this.client?.subscribe(
       '/user/queue/typing',
@@ -378,37 +430,28 @@ export class WebSocketService {
     return new Observable<T>((observer) => {
       let unsubscribeFn: (() => void) | undefined;
       let isUnsubscribed = false;
-
       const sub = () => {
         if (isUnsubscribed) {
           return;
         }
-
         const previousUnsubscribe = unsubscribeFn;
         unsubscribeFn = undefined;
-
         try {
           previousUnsubscribe?.();
         } catch {
           // The previous subscription may already be invalid after disconnect.
         }
-
         unsubscribeFn = subscribeAction(observer);
       };
-
       this.privateSubscriptions.push(sub);
-
       if (this.connected) {
         sub();
       }
-
       return () => {
         isUnsubscribed = true;
-
         this.privateSubscriptions = this.privateSubscriptions.filter(
           (subscription) => subscription !== sub,
         );
-
         try {
           unsubscribeFn?.();
         } catch {

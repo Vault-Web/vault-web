@@ -19,6 +19,7 @@ import vaultWeb.dtos.ChatErrorDto;
 import vaultWeb.dtos.ChatMessageDeletedDto;
 import vaultWeb.dtos.ChatMessageDto;
 import vaultWeb.dtos.ChatMessageEditedDto;
+import vaultWeb.dtos.ChatMessageReactionDto;
 import vaultWeb.dtos.MessageStatusUpdateDto;
 import vaultWeb.exceptions.PrivateMessageSendException;
 import vaultWeb.exceptions.UnauthorizedException;
