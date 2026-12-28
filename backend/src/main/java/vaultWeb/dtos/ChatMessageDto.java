@@ -32,5 +32,5 @@ public class ChatMessageDto {
   private String deliveredAt;
   private String readAt;
   private String editedAt;
-  private boolean edited;
+  private Boolean edited;
 }
