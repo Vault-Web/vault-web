@@ -181,7 +181,8 @@ loadScripts(document, 'script');</script>
 <li>
 <section class="detail" id="getOrCreatePrivateChat(java.lang.String,java.lang.String)">
 <h3>getOrCreatePrivateChat</h3>
-<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../models/PrivateChat.html" title="class in vaultWeb.models">PrivateChat</a></span>&nbsp;<span class="element-name">getOrCreatePrivateChat</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;username1,
+<div class="member-signature"><span class="annotations">@Transactional(isolation=READ_COMMITTED)
+</span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../models/PrivateChat.html" title="class in vaultWeb.models">PrivateChat</a></span>&nbsp;<span class="element-name">getOrCreatePrivateChat</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;username1,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;username2)</span></div>
 <div class="block">Retrieves an existing private chat between two users or creates a new one if none exists.</div>
 <dl class="notes">
