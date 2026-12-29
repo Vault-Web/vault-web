@@ -33,4 +33,5 @@ public class ChatMessageDto {
   private String readAt;
   private String editedAt;
   private Boolean edited;
+  private String editDeadline;
 }

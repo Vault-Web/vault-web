@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -22,17 +23,20 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 import vaultWeb.dtos.ChatMessageDto;
 import vaultWeb.dtos.ChatMessageEditedDto;
+import vaultWeb.dtos.ChatMessageReactionDto;
 import vaultWeb.dtos.PollResponseDto;
 import vaultWeb.exceptions.notfound.GroupNotFoundException;
 import vaultWeb.exceptions.notfound.PrivateChatNotFoundException;
 import vaultWeb.exceptions.notfound.UserNotFoundException;
 import vaultWeb.models.ChatMessage;
+import vaultWeb.models.ChatMessageReaction;
 import vaultWeb.models.Group;
 import vaultWeb.models.Poll;
 import vaultWeb.models.PrivateChat;
 import vaultWeb.models.User;
 import vaultWeb.models.enums.MessageStatus;
 import vaultWeb.models.enums.MessageType;
+import vaultWeb.models.enums.ReactionAction;
 import vaultWeb.repositories.ChatMessageReactionRepository;
 import vaultWeb.repositories.ChatMessageRepository;
 import vaultWeb.repositories.GroupMemberRepository;
@@ -545,6 +549,7 @@ class ChatServiceTest {
     message.setClientMessageId("cid-70");
     message.setMessageType(MessageType.TEXT);
     message.setTimestamp(java.time.Instant.now().minusSeconds(60));
+    message.setCreatedAt(java.time.Instant.now().minusSeconds(60));
     message.setE2eePayload("old-payload");
     message.setSenderDeviceId("old-dev");
     ChatMessageEditedDto dto = new ChatMessageEditedDto();
@@ -554,6 +559,7 @@ class ChatServiceTest {
 
     when(chatMessageRepository.findWithLockByClientMessageId("cid-70"))
         .thenReturn(Optional.of(message));
+    when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "alice")).thenReturn(true);
     when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(inv -> inv.getArgument(0));
 
     ChatMessageEditedDto result = chatService.editMessage(dto, "alice");
@@ -582,7 +588,32 @@ class ChatServiceTest {
 
     when(chatMessageRepository.findWithLockByClientMessageId("cid-71"))
         .thenReturn(Optional.of(message));
+    when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "bob")).thenReturn(true);
     assertThrows(AccessDeniedException.class, () -> chatService.editMessage(dto, "bob"));
+    verify(chatMessageRepository, never()).save(any());
+  }
+
+  @Test
+  void shouldRejectEdit_whenSenderWasRemovedFromGroup() {
+    User alice = createUser(1L, "alice");
+    Group group = createGroup(10L);
+    ChatMessage message = new ChatMessage();
+    message.setId(74L);
+    message.setSender(alice);
+    message.setGroup(group);
+    message.setClientMessageId("cid-74");
+    message.setMessageType(MessageType.TEXT);
+    message.setTimestamp(java.time.Instant.now());
+    ChatMessageEditedDto dto = new ChatMessageEditedDto();
+    dto.setClientMessageId("cid-74");
+    dto.setE2eePayload(VALID_E2EE_PAYLOAD);
+    dto.setSenderDeviceId(SENDER_DEVICE_ID);
+
+    when(chatMessageRepository.findWithLockByClientMessageId("cid-74"))
+        .thenReturn(Optional.of(message));
+    when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "alice")).thenReturn(false);
+
+    assertThrows(AccessDeniedException.class, () -> chatService.editMessage(dto, "alice"));
     verify(chatMessageRepository, never()).save(any());
   }
 
@@ -607,19 +638,218 @@ class ChatServiceTest {
   @Test
   void shouldRejectEdit_whenEditWindowExpired() {
     User alice = createUser(1L, "alice");
+    Group group = createGroup(10L);
     ChatMessage message = new ChatMessage();
     message.setId(73L);
     message.setSender(alice);
+    message.setGroup(group);
     message.setClientMessageId("cid-73");
     message.setMessageType(MessageType.TEXT);
     message.setTimestamp(java.time.Instant.now().minus(java.time.Duration.ofMinutes(20)));
+    message.setCreatedAt(java.time.Instant.now().minus(java.time.Duration.ofMinutes(20)));
     ChatMessageEditedDto dto = new ChatMessageEditedDto();
     dto.setClientMessageId("cid-73");
     dto.setE2eePayload(VALID_E2EE_PAYLOAD);
     dto.setSenderDeviceId(SENDER_DEVICE_ID);
     when(chatMessageRepository.findWithLockByClientMessageId("cid-73"))
         .thenReturn(Optional.of(message));
+    when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "alice")).thenReturn(true);
     assertThrows(IllegalArgumentException.class, () -> chatService.editMessage(dto, "alice"));
     verify(chatMessageRepository, never()).save(any());
+  }
+
+  @Test
+  void shouldRejectEdit_whenClientTimestampIsInFutureButCreatedAtExpired() {
+    User alice = createUser(1L, "alice");
+    Group group = createGroup(10L);
+    ChatMessage message = new ChatMessage();
+    message.setId(75L);
+    message.setSender(alice);
+    message.setGroup(group);
+    message.setClientMessageId("cid-75");
+    message.setMessageType(MessageType.TEXT);
+    message.setTimestamp(java.time.Instant.now().plus(java.time.Duration.ofDays(1)));
+    message.setCreatedAt(java.time.Instant.now().minus(java.time.Duration.ofMinutes(20)));
+    ChatMessageEditedDto dto = new ChatMessageEditedDto();
+    dto.setClientMessageId("cid-75");
+    dto.setE2eePayload(VALID_E2EE_PAYLOAD);
+    dto.setSenderDeviceId(SENDER_DEVICE_ID);
+
+    when(chatMessageRepository.findWithLockByClientMessageId("cid-75"))
+        .thenReturn(Optional.of(message));
+    when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "alice")).thenReturn(true);
+
+    assertThrows(IllegalArgumentException.class, () -> chatService.editMessage(dto, "alice"));
+    verify(chatMessageRepository, never()).save(any());
+  }
+
+  @Test
+  void shouldRejectEdit_whenMessageIsPoll() {
+    User alice = createUser(1L, "alice");
+    Group group = createGroup(10L);
+    ChatMessage message = new ChatMessage();
+    message.setId(76L);
+    message.setSender(alice);
+    message.setGroup(group);
+    message.setClientMessageId("cid-76");
+    message.setMessageType(MessageType.POLL);
+    message.setCreatedAt(java.time.Instant.now());
+    ChatMessageEditedDto dto = new ChatMessageEditedDto();
+    dto.setClientMessageId("cid-76");
+    dto.setE2eePayload(VALID_E2EE_PAYLOAD);
+    dto.setSenderDeviceId(SENDER_DEVICE_ID);
+
+    when(chatMessageRepository.findWithLockByClientMessageId("cid-76"))
+        .thenReturn(Optional.of(message));
+    when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "alice")).thenReturn(true);
+
+    assertThrows(IllegalArgumentException.class, () -> chatService.editMessage(dto, "alice"));
+    verify(chatMessageRepository, never()).save(any());
+  }
+
+  @Test
+  void shouldRejectReaction_whenUserIsNotGroupMember() {
+    User sender = createUser(1L, "alice");
+    Group group = createGroup(10L);
+    ChatMessage message = new ChatMessage();
+    message.setId(50L);
+    message.setSender(sender);
+    message.setGroup(group);
+
+    ChatMessageReactionDto dto = new ChatMessageReactionDto();
+    dto.setMessageId(50L);
+    dto.setAction(ReactionAction.ADD);
+    dto.setReactionKey("rk-thumbs-up");
+    dto.setE2eePayload(VALID_E2EE_PAYLOAD);
+    dto.setSenderDeviceId(SENDER_DEVICE_ID);
+
+    when(chatMessageRepository.findById(50L)).thenReturn(Optional.of(message));
+    when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "outsider")).thenReturn(false);
+
+    assertThrows(AccessDeniedException.class, () -> chatService.applyReaction(dto, "outsider"));
+    verify(chatMessageReactionRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void shouldNotDuplicateReaction_whenSameReactionAddedTwice() {
+    User sender = createUser(1L, "alice");
+    Group group = createGroup(10L);
+    ChatMessage message = new ChatMessage();
+    message.setId(50L);
+    message.setSender(sender);
+    message.setGroup(group);
+
+    ChatMessageReaction existing =
+        ChatMessageReaction.builder()
+            .id(1L)
+            .message(message)
+            .user(sender)
+            .reactionKey("rk-thumbs-up")
+            .e2eePayload(VALID_E2EE_PAYLOAD)
+            .senderDeviceId(SENDER_DEVICE_ID)
+            .createdAt(java.time.Instant.parse("2026-04-01T10:00:00Z"))
+            .build();
+
+    ChatMessageReactionDto dto = new ChatMessageReactionDto();
+    dto.setMessageId(50L);
+    dto.setAction(ReactionAction.ADD);
+    dto.setReactionKey("rk-thumbs-up");
+    dto.setE2eePayload(VALID_E2EE_PAYLOAD);
+    dto.setSenderDeviceId(SENDER_DEVICE_ID);
+
+    when(chatMessageRepository.findById(50L)).thenReturn(Optional.of(message));
+    when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "alice")).thenReturn(true);
+    when(userRepository.findByUsername("alice")).thenReturn(Optional.of(sender));
+    when(chatMessageReactionRepository.insertIfAbsent(
+            eq(50L),
+            eq(1L),
+            eq("rk-thumbs-up"),
+            eq(VALID_E2EE_PAYLOAD),
+            eq(SENDER_DEVICE_ID),
+            any()))
+        .thenReturn(0);
+    when(chatMessageReactionRepository.findByMessageIdAndUserIdAndReactionKey(
+            50L, 1L, "rk-thumbs-up"))
+        .thenReturn(Optional.of(existing));
+
+    ChatMessageReactionDto result = chatService.applyReaction(dto, "alice");
+
+    assertEquals(ReactionAction.ADD, result.getAction());
+    assertEquals("alice", result.getSenderUsername());
+    assertEquals(VALID_E2EE_PAYLOAD, result.getE2eePayload());
+    verify(chatMessageReactionRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void shouldSaveNewReaction_whenPrivateChatParticipantReacts() {
+    User alice = createUser(1L, "alice");
+    User bob = createUser(2L, "bob");
+    PrivateChat privateChat = createPrivateChat(7L, alice, bob);
+    ChatMessage message = new ChatMessage();
+    message.setId(55L);
+    message.setSender(alice);
+    message.setPrivateChat(privateChat);
+
+    ChatMessageReactionDto dto = new ChatMessageReactionDto();
+    dto.setMessageId(55L);
+    dto.setAction(ReactionAction.ADD);
+    dto.setReactionKey("rk-fire");
+    dto.setE2eePayload(VALID_E2EE_PAYLOAD);
+    dto.setSenderDeviceId(SENDER_DEVICE_ID);
+
+    when(chatMessageRepository.findById(55L)).thenReturn(Optional.of(message));
+    when(privateChatRepository.existsByIdAndParticipantUsername(7L, "bob")).thenReturn(true);
+    when(userRepository.findByUsername("bob")).thenReturn(Optional.of(bob));
+    ChatMessageReaction persisted =
+        ChatMessageReaction.builder()
+            .id(2L)
+            .message(message)
+            .user(bob)
+            .reactionKey("rk-fire")
+            .e2eePayload(VALID_E2EE_PAYLOAD)
+            .senderDeviceId(SENDER_DEVICE_ID)
+            .createdAt(java.time.Instant.parse("2026-04-01T10:00:00Z"))
+            .build();
+    when(chatMessageReactionRepository.insertIfAbsent(
+            eq(55L), eq(2L), eq("rk-fire"), eq(VALID_E2EE_PAYLOAD), eq(SENDER_DEVICE_ID), any()))
+        .thenReturn(1);
+    when(chatMessageReactionRepository.findByMessageIdAndUserIdAndReactionKey(55L, 2L, "rk-fire"))
+        .thenReturn(Optional.of(persisted));
+
+    ChatMessageReactionDto result = chatService.applyReaction(dto, "bob");
+
+    assertEquals(ReactionAction.ADD, result.getAction());
+    assertEquals(7L, result.getPrivateChatId());
+    assertEquals("bob", result.getSenderUsername());
+    verify(chatMessageReactionRepository)
+        .insertIfAbsent(
+            eq(55L), eq(2L), eq("rk-fire"), eq(VALID_E2EE_PAYLOAD), eq(SENDER_DEVICE_ID), any());
+  }
+
+  @Test
+  void shouldRemoveOnlySendersOwnReaction() {
+    User alice = createUser(1L, "alice");
+    User bob = createUser(2L, "bob");
+    PrivateChat privateChat = createPrivateChat(7L, alice, bob);
+    ChatMessage message = new ChatMessage();
+    message.setId(55L);
+    message.setSender(alice);
+    message.setPrivateChat(privateChat);
+
+    ChatMessageReactionDto dto = new ChatMessageReactionDto();
+    dto.setMessageId(55L);
+    dto.setAction(ReactionAction.REMOVE);
+    dto.setReactionKey("rk-fire");
+
+    when(chatMessageRepository.findById(55L)).thenReturn(Optional.of(message));
+    when(privateChatRepository.existsByIdAndParticipantUsername(7L, "bob")).thenReturn(true);
+    when(userRepository.findByUsername("bob")).thenReturn(Optional.of(bob));
+
+    ChatMessageReactionDto result = chatService.applyReaction(dto, "bob");
+
+    assertEquals(ReactionAction.REMOVE, result.getAction());
+    assertEquals("bob", result.getSenderUsername());
+    verify(chatMessageReactionRepository)
+        .deleteByMessageIdAndUserIdAndReactionKey(55L, 2L, "rk-fire");
   }
 }

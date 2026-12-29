@@ -1,18 +1,20 @@
 package vaultWeb.services;
 
-import jakarta.persistence.EntityNotFoundException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
+
 import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
 import vaultWeb.dtos.ChatMessageDto;
 import vaultWeb.dtos.ChatMessageEditedDto;
 import vaultWeb.dtos.ChatMessageReactionDto;
@@ -105,7 +107,7 @@ public class ChatService {
     message.setSender(sender);
     message.setMessageType(messageType);
     message.setClientMessageId(dto.getClientMessageId());
-
+    message.setCreatedAt(Instant.now());
     if (dto.getTimestamp() != null) {
       message.setTimestamp(Instant.parse(dto.getTimestamp()));
     } else {
@@ -203,6 +205,14 @@ public class ChatService {
       dto.setEditedAt(message.getEditedAt().toString());
       dto.setEdited(true);
     }
+    Instant deadlineBase =
+        message.getCreatedAt() != null ? message.getCreatedAt() : message.getTimestamp();
+    if (!message.isDeleted()
+        && messageType == MessageType.TEXT
+        && editWindowMinutes > 0
+        && deadlineBase != null) {
+      dto.setEditDeadline(deadlineBase.plus(Duration.ofMinutes(editWindowMinutes)).toString());
+    }
 
     return dto;
   }
@@ -291,18 +301,24 @@ public class ChatService {
     if (message.isDeleted()) {
       throw new EntityNotFoundException("Chat message not found");
     }
+    authorizeMessageParticipant(message, currentUsername, "edit");
     if (!message.getSender().getUsername().equals(currentUsername)) {
       throw new AccessDeniedException("You can only edit your own messages");
     }
+    // Stickers travel as E2EE payloads under MessageType.TEXT to avoid leaking message kind;
+    // backend rejects non-E2EE types (e.g. POLL) while client enforces text-only vs sticker.
     MessageType type =
         message.getMessageType() != null ? message.getMessageType() : MessageType.TEXT;
     if (type != MessageType.TEXT) {
-      throw new IllegalArgumentException("Only text messages can be edited");
+      throw new IllegalArgumentException("Poll messages cannot be edited");
     }
+    // Enforce deadline against server-assigned createdAt; fall back to timestamp
+    // only for legacy pre-V7 rows.
+    Instant deadlineBase =
+        message.getCreatedAt() != null ? message.getCreatedAt() : message.getTimestamp();
     if (editWindowMinutes > 0
-        && message.getTimestamp() != null
-        && Instant.now()
-            .isAfter(message.getTimestamp().plus(Duration.ofMinutes(editWindowMinutes)))) {
+        && deadlineBase != null
+        && Instant.now().isAfter(deadlineBase.plus(Duration.ofMinutes(editWindowMinutes)))) {
       throw new IllegalArgumentException("Message edit window has expired");
     }
     Instant now = Instant.now();
@@ -369,7 +385,7 @@ public class ChatService {
   }
 
   /*
-   * Persists or removes an encrypted reaction for the authenticated participant,
+   * persists or removes an encrypted reaction for the authenticated participant,
    * enforcing the target message's chat membership boundary, idempotent adds,
    * and sender-scoped removals.
    */
@@ -448,15 +464,20 @@ public class ChatService {
   }
 
   private void authorizeMessageParticipant(ChatMessage message, String username) {
+    authorizeMessageParticipant(message, username, "react to");
+  }
+
+  private void authorizeMessageParticipant(ChatMessage message, String username, String action) {
     if (message.getGroup() != null) {
       if (!groupMemberRepository.existsByGroupIdAndUserUsername(
           message.getGroup().getId(), username)) {
-        throw new AccessDeniedException("Not allowed to react to messages in this group");
+        throw new AccessDeniedException("Not allowed to " + action + " messages in this group");
       }
     } else if (message.getPrivateChat() != null) {
       if (!privateChatRepository.existsByIdAndParticipantUsername(
           message.getPrivateChat().getId(), username)) {
-        throw new AccessDeniedException("Not allowed to react to messages in this private chat");
+        throw new AccessDeniedException(
+            "Not allowed to " + action + " messages in this private chat");
       }
     } else {
       throw new IllegalStateException("Message has no chat context");

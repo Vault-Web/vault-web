@@ -77,4 +77,11 @@ public class ChatMessage {
 
   @Column(name = "edited_at")
   private Instant editedAt;
+
+  /*
+   * server assigned creation time(unlike client supplied timestamp)
+   * ,used for trusted server deadlines such as edit window
+   */
+  @Column(name = "created_at", updatable = false)
+  private Instant createdAt;
 }
