@@ -112,6 +112,23 @@ Or directly via the Angular CLI:
 ng test
 ```
 
+### Cloud API generator
+
+With Docker running, use `npm run api:fixture:test` to test generation,
+regeneration and stale-file detection against the bundled sample contract.
+The test uses temporary directories and needs no running Cloud service.
+
+For the real client, supply a revision-pinned provider export at
+`src/app/api/contracts/cloud/openapi.yaml` or set `CLOUD_OPENAPI_SPEC`
+to its path inside `frontend`. The sample is only for tests.
+
+`npm run api:generate` replaces its entire output directory. The default is
+`src/app/api/generated/cloud`. To override it, set `CLOUD_OPENAPI_OUTPUT`
+to a dedicated subdirectory under `frontend`. For an existing nonempty
+directory, the generator checks for its own `.openapi-generator/FILES`
+inventory. Keep hand-written files outside this directory. Use
+`npm run api:check` to compare output without replacing the client.
+
 ## Code Quality
 
 Run ESLint checks using:

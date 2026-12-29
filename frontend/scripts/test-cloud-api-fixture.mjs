@@ -7,6 +7,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,23 +33,27 @@ const env = {
   CLOUD_OPENAPI_OUTPUT: relative(frontendRoot, target),
 };
 
-const run = (args, expectedStatus = 0, expectedOutput) => {
+const run = (args, expectedStatus = 0, expectedOutput, overrides = {}) => {
   const result = spawnSync(process.execPath, [generator, ...args], {
     cwd: frontendRoot,
-    env,
+    env: { ...env, ...overrides },
     encoding: "utf8",
   });
   if (result.error) throw result.error;
-  if (result.stdout) process.stdout.write(result.stdout);
-  if (result.stderr) process.stderr.write(result.stderr);
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+  if (result.status === 0 || result.status !== expectedStatus) {
+    if (result.stdout) process.stdout.write(result.stdout);
+    if (result.stderr) process.stderr.write(result.stderr);
+  }
   if (result.status !== expectedStatus) {
     throw new Error(
       `Expected exit code ${expectedStatus}, got ${result.status}`,
     );
   }
-  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
   if (expectedOutput && !output.includes(expectedOutput)) {
-    throw new Error(`Expected command output to include: ${expectedOutput}`);
+    throw new Error(
+      `Expected output to include ${expectedOutput}, got ${output}`,
+    );
   }
 };
 
@@ -82,6 +87,53 @@ const sameTree = (left, right) => {
 };
 
 try {
+  // Invalid paths must fail before reading a contract or starting Docker.
+  // Even if validation regresses, these checks cannot replace any files.
+  const missingSpec = join(changedFixtureDirectory, "missing.yaml");
+  const linked = join(changedFixtureDirectory, "linked");
+  const directoryLink = process.platform === "win32" ? "junction" : "dir";
+  symlinkSync(sandbox, linked, directoryLink);
+  for (const output of [
+    "",
+    ".",
+    "generated/..",
+    frontendRoot,
+    "..",
+    "../other-frontend",
+    changedFixtureDirectory,
+    join(linked, "client"),
+    "openapi",
+    "scripts",
+    "package.json",
+  ]) {
+    run(["--check"], 1, "CLOUD_OPENAPI_OUTPUT", {
+      CLOUD_OPENAPI_SPEC: missingSpec,
+      CLOUD_OPENAPI_OUTPUT: output,
+    });
+  }
+  for (const spec of [".", "openapi"]) {
+    run(["--check"], 1, "CLOUD_OPENAPI_SPEC", { CLOUD_OPENAPI_SPEC: spec });
+  }
+
+  // A normal run must preserve unrelated contents. Use a disposable target
+  // and a missing contract so a regression cannot start generation here.
+  const occupied = join(changedFixtureDirectory, "unrelated");
+  mkdirSync(occupied);
+  const unrelated = join(occupied, "keep.txt");
+  writeFileSync(unrelated, "keep");
+  const expectOccupiedRejected = () =>
+    run([], 1, "CLOUD_OPENAPI_OUTPUT", {
+      CLOUD_OPENAPI_SPEC: missingSpec,
+      CLOUD_OPENAPI_OUTPUT: occupied,
+    });
+  expectOccupiedRejected();
+  writeFileSync(join(sandbox, "FILES"), "keep.txt\n");
+  symlinkSync(sandbox, join(occupied, ".openapi-generator"), directoryLink);
+  expectOccupiedRejected();
+  if (readFileSync(unrelated, "utf8") !== "keep") {
+    throw new Error("Generator changed an unrelated directory.");
+  }
+
   try {
     run([]);
     if (

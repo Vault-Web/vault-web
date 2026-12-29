@@ -1,14 +1,16 @@
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
 } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -28,10 +30,16 @@ const checkOnly = process.argv.includes("--check");
 
 const relativeSpecPath = relative(frontendRoot, specPath);
 const relativeOutputPath = relative(frontendRoot, outputPath);
+
+// relative() returns an empty string for the directory itself and can
+// return an absolute path for another drive on Windows.
+const outside = (path) =>
+  path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path);
+
 if (
-  relativeSpecPath === ".." ||
-  relativeSpecPath.startsWith(`..${sep}`) ||
-  relativeSpecPath.startsWith("/")
+  relativeSpecPath === "" ||
+  outside(relativeSpecPath) ||
+  (existsSync(specPath) && !statSync(specPath).isFile())
 ) {
   console.error(
     "CLOUD_OPENAPI_SPEC must point to a file inside the frontend directory because Docker mounts only that directory.",
@@ -39,14 +47,40 @@ if (
   process.exit(1);
 }
 
-if (
-  relativeOutputPath === "." ||
-  relativeOutputPath === ".." ||
-  relativeOutputPath.startsWith(`..${sep}`) ||
-  relativeOutputPath.startsWith("/")
-) {
+function validOutputDirectory() {
+  if (!relativeOutputPath || outside(relativeOutputPath)) return false;
+
+  // Generation replaces the entire directory. Keep the generator and its
+  // inputs out of that swap, even when the contract path is overridden.
+  for (const input of [scriptDirectory, configPath, specPath]) {
+    if (!outside(relative(outputPath, input))) return false;
+  }
+
+  // Accept missing directories on the first run, but never follow a link
+  // to a different tree or replace an existing file with the client.
+  let directory = frontendRoot;
+  for (const part of relativeOutputPath.split(sep)) {
+    directory = join(directory, part);
+    const entry = lstatSync(directory, { throwIfNoEntry: false });
+    if (entry && !entry.isDirectory()) return false;
+    if (!entry) return true;
+  }
+
+  // The pinned generator writes this inventory on every successful run.
+  // A typo such as "src" must never overwrite an unrelated source tree.
+  if (checkOnly || readdirSync(outputPath).length === 0) return true;
+  const metadata = join(outputPath, ".openapi-generator");
+  if (!lstatSync(metadata, { throwIfNoEntry: false })?.isDirectory())
+    return false;
+  return (
+    lstatSync(join(metadata, "FILES"), { throwIfNoEntry: false })?.isFile() ===
+    true
+  );
+}
+
+if (!validOutputDirectory()) {
   console.error(
-    "CLOUD_OPENAPI_OUTPUT must point to a directory inside the frontend directory because Docker mounts only that directory.",
+    "CLOUD_OPENAPI_OUTPUT must be a dedicated frontend subdirectory without symbolic links. Choose an empty directory or a previously generated client, separate from the generator and its inputs.",
   );
   process.exit(1);
 }
@@ -163,6 +197,12 @@ try {
       }
     }
   } else {
+    // The target may have changed while Docker was generating the client.
+    if (!validOutputDirectory()) {
+      throw new Error(
+        "CLOUD_OPENAPI_OUTPUT is no longer a safe output directory.",
+      );
+    }
     const backupPath = `${outputPath}.backup-${process.pid}`;
     let movedExistingOutput = false;
 
