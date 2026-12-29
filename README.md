@@ -6,43 +6,60 @@ frontend. Production deployment is maintained separately.
 
 ## Local development
 
-### Requirements
+For the core portal, use Docker Compose with `--wait` support, JDK 21,
+Node.js 22.12 or later in the 22.x line, npm and OpenSSL. The commands below
+use a Bash shell. Cloud Page and the other connected services run separately.
 
-- Docker with Docker Compose for PostgreSQL and pgAdmin
-- Java 21 or later for the backend
-- Node.js and npm for the frontend
-
-Clone the repository and start the local database services:
+### Start PostgreSQL
 
 ```bash
 git clone https://github.com/Vault-Web/vault-web.git
 cd vault-web
-docker compose up -d
+docker compose up -d --wait db
 ```
 
-The repository includes a `.env` file for Docker Compose. Before starting the
-backend, ensure its database settings in
-`backend/src/main/resources/application.properties` match the values in `.env`.
-PostgreSQL is available on `localhost:<DB_PORT>` and pgAdmin at
-<http://localhost:8081>.
+The checked-in development settings in `.env` and
+`backend/src/main/resources/application.properties` match on a fresh checkout.
+If you change the database settings, update both. Compose binds PostgreSQL
+to `127.0.0.1:5433` by default.
 
-For HTTPS development, set `useHttps = true` in
-`frontend/src/environments/environment.ts`, then run the backend and frontend in
-separate terminals:
+To use pgAdmin at <http://127.0.0.1:8081>, run `docker compose up -d pgadmin`.
+If that port is busy, run `PGADMIN_HOST_PORT=18081 docker compose up -d pgadmin`
+and open <http://127.0.0.1:18081>. The first pgAdmin launch can take a minute.
+
+### Start the HTTPS backend
+
+From the repository root, generate three independent signing keys for the
+local backend process. Running this block again replaces the keys, so sign
+in again after a restart. For persistent keys or Cloud Page integration,
+see [required configuration](backend/README.md#required-configuration).
 
 ```bash
 cd backend
+JWT_SECRET="$(openssl rand -hex 32)" \
+JWT_REFRESHSECRET="$(openssl rand -hex 32)" \
+JWT_MEDIASECRET="$(openssl rand -hex 32)" \
+SERVER_ADDRESS=127.0.0.1 \
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
+### Start the frontend
+
+Set `useHttps = true` in `frontend/src/environments/environment.ts`.
+In a second terminal at the repository root, run
+
 ```bash
 cd frontend
-npm install
+npm ci
 npm start
 ```
 
-The frontend is then available at <https://localhost:4200>. The development
-certificate is self-signed, so your browser may show a certificate warning.
+The [API documentation](https://localhost:8080/swagger-ui.html) and
+[portal](https://localhost:4200) use separate self-signed development
+certificates. Open the portal and choose **Register** to create a local account.
+
+Stop both processes with Ctrl+C. From the repository root, run
+`docker compose down` to stop the database and keep the data volume.
 
 For HTTP development, tests, and build commands, see the
 [backend](./backend/README.md) and [frontend](./frontend/README.md) guides.
@@ -50,31 +67,11 @@ For setup issues, see [common problems](./common_problems.md).
 
 ## Deployment
 
-Production uses the separate [deploy repository](https://github.com/Vault-Web/deploy),
-which contains the Docker Compose stack and service submodules. Its README covers
-host requirements, environment configuration, TLS and routing, backups, and
-ongoing operations.
-
-On a host prepared as described there, clone the stack into `/opt/deploy` and
-create its environment file:
-
-```bash
-cd /opt
-git clone --recurse-submodules https://github.com/Vault-Web/deploy.git
-cd deploy
-cp -n .env.example .env
-```
-
-Set the required values in `.env` as documented in the deploy guide, then start
-and check the stack:
-
-```bash
-docker compose -f docker-compose.deploy.yml up -d --build
-docker compose -f docker-compose.deploy.yml ps
-```
-
-The `docker-compose.yml` in this repository starts only the local PostgreSQL and
-pgAdmin services; use the deploy repository for the production stack.
+Follow the [deployment guide](https://github.com/Vault-Web/deploy#1-deploy-stack)
+for host requirements, service submodules, configuration, TLS and backups.
+After configuring the stack, run
+[`./scripts/deploy-up.sh`](https://github.com/Vault-Web/deploy/blob/main/scripts/deploy-up.sh)
+from the deploy repository. It checks port bindings before starting the services.
 
 ## Contributing
 
