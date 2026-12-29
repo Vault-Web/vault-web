@@ -3,6 +3,7 @@ package vaultWeb.services;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
@@ -65,12 +66,7 @@ public class PollService {
             .isAnonymous(pollDto.isAnonymous())
             .build();
 
-    List<PollOption> options =
-        pollDto.getOptions().stream()
-            .map(optionText -> PollOption.builder().poll(poll).text(optionText).build())
-            .collect(Collectors.toList());
-
-    poll.setOptions(options);
+    poll.setOptions(buildOptions(poll, pollDto.getOptions()));
 
     Poll savedPoll = pollRepository.save(poll);
     ChatMessage message =
@@ -86,6 +82,13 @@ public class PollService {
     chatMessageRepository.save(message);
 
     return savedPoll;
+  }
+
+  private List<PollOption> buildOptions(Poll poll, List<String> texts) {
+    // Let Hibernate manage the vote collection before the first vote is added.
+    return texts.stream()
+        .map(text -> PollOption.builder().poll(poll).text(text).votes(new ArrayList<>()).build())
+        .collect(Collectors.toCollection(ArrayList::new));
   }
 
   private void validateContextAccess(PollContext pollContext, User user) {
@@ -280,6 +283,7 @@ public class PollService {
    * @throws UnauthorizedException if the user is not the author
    * @throws PollDoesNotBelongToGroupException if the poll doesn't belong to the group
    */
+  @Transactional
   public Poll updatePoll(Long pollId, User user, PollRequestDto pollDto) {
     Poll poll =
         pollRepository.findById(pollId).orElseThrow(() -> new PollNotFoundException(pollId));
@@ -287,10 +291,12 @@ public class PollService {
     return updatePoll(poll, user, pollDto);
   }
 
+  @Transactional
   public Poll updatePollInGroup(Long groupId, Long pollId, User user, PollRequestDto pollDto) {
     return updatePoll(getPollForGroup(groupId, pollId), user, pollDto);
   }
 
+  @Transactional
   public Poll updatePollInPrivateChat(
       Long privateChatId, Long pollId, User user, PollRequestDto pollDto) {
     return updatePoll(getPollForPrivateChat(privateChatId, pollId), user, pollDto);
@@ -304,21 +310,22 @@ public class PollService {
       throw new UnauthorizedException("Only the author can edit the poll");
     }
 
-    Instant deadlineInstant =
-        pollDto.getDeadline() != null ? pollDto.getDeadline().toInstant() : null;
-
-    poll.setQuestion(pollDto.getQuestion());
-    poll.setDeadline(deadlineInstant);
-    poll.setAnonymous(pollDto.isAnonymous());
-
-    poll.getOptions().clear();
-
-    List<PollOption> newOptions =
-        pollDto.getOptions().stream()
-            .map(optionText -> PollOption.builder().poll(poll).text(optionText).build())
-            .toList();
-
-    poll.getOptions().addAll(newOptions);
+    // Removing an option also deletes its votes. A retry or a deadline edit must
+    // keep the original ballot, but anonymous votes must never become public.
+    boolean sameBallot =
+        Objects.equals(poll.getQuestion(), pollDto.getQuestion())
+            && poll.isAnonymous() == pollDto.isAnonymous()
+            && poll.getOptions().stream()
+                .map(PollOption::getText)
+                .toList()
+                .equals(pollDto.getOptions());
+    poll.setDeadline(pollDto.getDeadline() != null ? pollDto.getDeadline().toInstant() : null);
+    if (!sameBallot) {
+      poll.setQuestion(pollDto.getQuestion());
+      poll.setAnonymous(pollDto.isAnonymous());
+      poll.getOptions().clear();
+      poll.getOptions().addAll(buildOptions(poll, pollDto.getOptions()));
+    }
 
     return pollRepository.save(poll);
   }

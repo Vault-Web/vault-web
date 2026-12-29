@@ -44,6 +44,7 @@ public class Poll {
   private boolean isAnonymous;
 
   @OneToMany(mappedBy = "poll", cascade = CascadeType.ALL, orphanRemoval = true)
+  @OrderBy("id ASC")
   @JsonManagedReference
   private List<PollOption> options;
 
