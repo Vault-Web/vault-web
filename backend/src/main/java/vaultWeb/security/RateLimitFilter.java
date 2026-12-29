@@ -14,7 +14,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Duration;
-import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
@@ -62,20 +61,16 @@ public class RateLimitFilter implements Filter {
       httpResponse.addHeader("X-Rate-Limit-Remaining", String.valueOf(probe.getRemainingTokens()));
       chain.doFilter(request, response);
     } else {
-      long retryAfter = TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill());
-      if (retryAfter == 0) {
-        retryAfter = 1;
-      }
-      httpResponse.setStatus(429); // 429
+      long retryAfter = RetryAfter.seconds(probe.getNanosToWaitForRefill());
+      httpResponse.setStatus(429);
       httpResponse.setContentType("application/json");
       httpResponse.addHeader("Retry-After", String.valueOf(retryAfter));
       httpResponse.addHeader("X-RateLimit-Limit", String.valueOf(rateLimit));
       httpResponse.addHeader("X-RateLimit-Remaining", "0");
 
-      // Send JSON error response
-      String errorJson =
-          String.format("{\"error\":\"Rate limit exceeded\",\"retryAfter\":%d}", retryAfter);
-      httpResponse.getWriter().write(errorJson);
+      httpResponse
+          .getWriter()
+          .write("{\"error\":\"Rate limit exceeded\",\"retryAfter\":" + retryAfter + "}");
     }
   }
 

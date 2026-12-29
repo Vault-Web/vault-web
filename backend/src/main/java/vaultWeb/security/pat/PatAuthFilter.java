@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -23,6 +22,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import vaultWeb.security.JwtAuthenticationEntryPoint;
+import vaultWeb.security.RetryAfter;
 import vaultWeb.services.auth.PersonalAccessTokenService;
 
 /**
@@ -107,7 +107,7 @@ public class PatAuthFilter extends OncePerRequestFilter {
     for (Bucket bucket : toConsume) {
       ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
       if (!probe.isConsumed()) {
-        return Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
+        return RetryAfter.seconds(probe.getNanosToWaitForRefill());
       }
     }
     return null;

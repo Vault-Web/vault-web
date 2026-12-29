@@ -7,7 +7,6 @@ import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
-import java.util.concurrent.TimeUnit;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -18,6 +17,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import vaultWeb.exceptions.RateLimitExceededException;
 import vaultWeb.security.JwtUtil;
+import vaultWeb.security.RetryAfter;
 import vaultWeb.security.annotations.ApiRateLimit;
 
 @Aspect
@@ -52,10 +52,7 @@ public class RateLimitAspect {
       request.setAttribute("X-Rate-Limit-Remaining", probe.getRemainingTokens());
       return joinPoint.proceed();
     } else {
-      long retryAfter = TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill());
-      if (retryAfter == 0) {
-        retryAfter = 1;
-      }
+      long retryAfter = RetryAfter.seconds(probe.getNanosToWaitForRefill());
       throw new RateLimitExceededException(
           "Rate limit exceeded. Try again in " + retryAfter + " seconds", retryAfter);
     }
