@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import vaultWeb.exceptions.notfound.PrivateChatNotFoundException;
 import vaultWeb.exceptions.notfound.UserNotFoundException;
@@ -49,6 +50,7 @@ public class PrivateChatService {
    * @return The existing or newly created PrivateChat entity.
    * @throws UserNotFoundException if either user does not exist.
    */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public PrivateChat getOrCreatePrivateChat(String username1, String username2) {
     // Find the first user by username, throw exception if not found
     User user1 =
@@ -62,21 +64,27 @@ public class PrivateChatService {
             .findByUsername(username2)
             .orElseThrow(() -> new UserNotFoundException("User not found: " + username2));
 
-    // Check if a private chat already exists in one direction (user1 -> user2)
-    Optional<PrivateChat> chatOpt = privateChatRepository.findByUser1AndUser2(user1, user2);
-    if (chatOpt.isPresent()) return chatOpt.get();
+    Optional<PrivateChat> existing = findExistingChat(user1, user2);
+    if (existing.isPresent()) return existing.get();
 
-    // Check if a private chat exists in the opposite direction (user2 -> user1)
-    chatOpt = privateChatRepository.findByUser2AndUser1(user1, user2);
-    if (chatOpt.isPresent()) return chatOpt.get();
+    // Both request orders lock the same user only on a miss. Recheck after a competing
+    // creator commits, when its chat becomes visible at READ_COMMITTED.
+    User first = user1.getId() <= user2.getId() ? user1 : user2;
+    userRepository
+        .findByIdForUpdate(first.getId())
+        .orElseThrow(() -> new UserNotFoundException("User not found: " + first.getUsername()));
 
-    // If no chat exists, create a new PrivateChat
-    PrivateChat privateChat = new PrivateChat();
-    privateChat.setUser1(user1);
-    privateChat.setUser2(user2);
+    return findExistingChat(user1, user2)
+        .orElseGet(
+            () ->
+                privateChatRepository.save(
+                    PrivateChat.builder().user1(user1).user2(user2).build()));
+  }
 
-    // Save and return the new private chat
-    return privateChatRepository.save(privateChat);
+  private Optional<PrivateChat> findExistingChat(User user1, User user2) {
+    return privateChatRepository
+        .findByUser1AndUser2(user1, user2)
+        .or(() -> privateChatRepository.findByUser2AndUser1(user1, user2));
   }
 
   @Transactional

@@ -64,6 +64,7 @@ class PrivateChatServiceTest {
     assertEquals(10L, result.getId());
     assertEquals(user1, result.getUser1());
     assertEquals(user2, result.getUser2());
+    verify(userRepository, never()).findByIdForUpdate(any());
     verify(privateChatRepository, never()).save(any());
   }
 
@@ -83,6 +84,23 @@ class PrivateChatServiceTest {
 
     assertNotNull(result);
     assertEquals(10L, result.getId());
+    verify(userRepository, never()).findByIdForUpdate(any());
+    verify(privateChatRepository, never()).save(any());
+  }
+
+  @Test
+  void shouldReuseReverseChatCreatedWhileWaitingForLowerUserId() {
+    User alice = createUser(1L, "alice");
+    User bob = createUser(2L, "bob");
+    PrivateChat existing = createPrivateChat(10L, alice, bob);
+    when(userRepository.findByUsername("bob")).thenReturn(Optional.of(bob));
+    when(userRepository.findByUsername("alice")).thenReturn(Optional.of(alice));
+    when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(alice));
+    when(privateChatRepository.findByUser2AndUser1(bob, alice))
+        .thenReturn(Optional.empty())
+        .thenReturn(Optional.of(existing));
+
+    assertSame(existing, privateChatService.getOrCreatePrivateChat("bob", "alice"));
     verify(privateChatRepository, never()).save(any());
   }
 
@@ -93,6 +111,7 @@ class PrivateChatServiceTest {
 
     when(userRepository.findByUsername("alice")).thenReturn(Optional.of(user1));
     when(userRepository.findByUsername("bob")).thenReturn(Optional.of(user2));
+    when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user1));
     when(privateChatRepository.findByUser1AndUser2(user1, user2)).thenReturn(Optional.empty());
     when(privateChatRepository.findByUser2AndUser1(user1, user2)).thenReturn(Optional.empty());
     when(privateChatRepository.save(any(PrivateChat.class)))
