@@ -27,23 +27,26 @@ public class ProjectService {
   private final ProjectResourceResolver resolver;
   private final org.springframework.transaction.PlatformTransactionManager transactionManager;
 
+  @Transactional(readOnly = true)
   public List<ProjectDto> list() {
-    User caller = caller();
-    return projects.findForUser(caller.getId()).stream()
-        .map(
-            p ->
-                new ProjectDto(
-                    p.getId(),
-                    p.getName(),
-                    p.getDescription(),
-                    p.isArchived(),
-                    p.getCreatedAt(),
-                    membership(p, caller).getRole(),
-                    null,
-                    List.of(),
-                    List.of(),
-                    List.of()))
+    return members.findByUserIdOrderByProjectIdDesc(caller().getId()).stream()
+        .map(ProjectService::summary)
         .toList();
+  }
+
+  private static ProjectDto summary(ProjectMember member) {
+    Project project = member.getProject();
+    return new ProjectDto(
+        project.getId(),
+        project.getName(),
+        project.getDescription(),
+        project.isArchived(),
+        project.getCreatedAt(),
+        member.getRole(),
+        null,
+        List.of(),
+        List.of(),
+        List.of());
   }
 
   public Long create(ProjectDto.Update input) {

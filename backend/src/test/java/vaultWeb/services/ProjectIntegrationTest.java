@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import jakarta.persistence.EntityManagerFactory;
+import java.util.List;
 import java.util.concurrent.*;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,10 +24,11 @@ import vaultWeb.models.User;
 import vaultWeb.repositories.*;
 import vaultWeb.services.auth.AuthService;
 
-@SpringBootTest
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 class ProjectIntegrationTest {
+  @Autowired EntityManagerFactory entityManagerFactory;
   @Autowired MockMvc mvc;
   @Autowired ProjectService service;
   @Autowired ProjectRepository projects;
@@ -187,6 +191,28 @@ class ProjectIntegrationTest {
             });
     assertEquals(1, service.overview(id, "Bearer synthetic").resources().size());
     verify(resolver).resolveAll(anyList(), any(), any());
+  }
+
+  @Test
+  void listReadsOnlyTheCallersProjectsAndRolesInOneQuery() {
+    service.member(id, new ProjectDto.Membership(member.getUsername(), Role.MEMBER));
+    service.update(id, new ProjectDto.Update(null, null, true, null));
+    Long shared = service.create(new ProjectDto.Update("Lab", "", null, null));
+    service.member(shared, new ProjectDto.Membership(member.getUsername(), Role.ADMIN));
+    service.create(new ProjectDto.Update("Private", "", null, null));
+    current.set(member);
+    Long own = service.create(new ProjectDto.Update("Notes", "", null, null));
+
+    var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    long before = statistics.getPrepareStatementCount();
+    var results = service.list();
+    assertEquals(1, statistics.getPrepareStatementCount() - before);
+    assertEquals(List.of(own, shared, id), results.stream().map(ProjectDto::id).toList());
+    assertEquals(
+        List.of(Role.OWNER, Role.ADMIN, Role.MEMBER),
+        results.stream().map(ProjectDto::role).toList());
+    assertTrue(results.getLast().archived());
+    verifyNoInteractions(resolver);
   }
 
   @Test
