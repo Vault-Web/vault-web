@@ -1,13 +1,19 @@
 package vaultWeb.services;
 
 import java.security.Principal;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiPredicate;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
@@ -26,7 +32,7 @@ import vaultWeb.repositories.PrivateChatRepository;
 import vaultWeb.repositories.UserRepository;
 
 @Service
-@RequiredArgsConstructor
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class TypingIndicatorService {
   public static final String TYPING_START = "typing_start";
   public static final String TYPING_STOP = "typing_stop";
@@ -39,10 +45,25 @@ public class TypingIndicatorService {
   private final PrivateChatRepository privateChatRepository;
   private final GroupRepository groupRepository;
   private final GroupMemberRepository groupMemberRepository;
+  private final Clock clock;
 
-  private final Map<TypingKey, Instant> activeTyping = new ConcurrentHashMap<>();
-  private final Map<TypingKey, Instant> lastStartByKey = new ConcurrentHashMap<>();
-  private final Map<String, Set<TypingKey>> keysBySession = new ConcurrentHashMap<>();
+  private final Map<TypingKey, TypingState> activeTyping = new ConcurrentHashMap<>();
+
+  @Autowired
+  public TypingIndicatorService(
+      SimpMessagingTemplate messagingTemplate,
+      UserRepository userRepository,
+      PrivateChatRepository privateChatRepository,
+      GroupRepository groupRepository,
+      GroupMemberRepository groupMemberRepository) {
+    this(
+        messagingTemplate,
+        userRepository,
+        privateChatRepository,
+        groupRepository,
+        groupMemberRepository,
+        Clock.systemUTC());
+  }
 
   public void handleTypingEvent(TypingIndicatorDto event, Principal principal, String sessionId) {
     if (event == null) {
@@ -53,17 +74,47 @@ public class TypingIndicatorService {
       throw new AccessDeniedException("WebSocket user is not authenticated");
     }
 
-    if (TYPING_START.equals(event.getType())) {
-      handleTypingStart(event, principal.getName(), sessionId);
-      return;
+    boolean starting = TYPING_START.equals(event.getType());
+    if (!starting && !TYPING_STOP.equals(event.getType())) {
+      throw new IllegalArgumentException("Unsupported typing event type");
     }
 
-    if (TYPING_STOP.equals(event.getType())) {
-      handleTypingStop(event, principal.getName(), sessionId);
-      return;
-    }
+    User sender = findUser(principal.getName());
+    TypingTarget target = resolveTarget(event, sender);
+    TypingKey key =
+        new TypingKey(
+            target.privateChatId(), target.groupId(), sender.getId(), sender.getUsername());
 
-    throw new IllegalArgumentException("Unsupported typing event type");
+    if (starting) {
+      start(key, sessionId, target.recipientUsernames());
+    } else {
+      TypingState state = activeTyping.get(key);
+      if (state != null) {
+        synchronized (state) {
+          if (state.expiresBySession.remove(sessionId) != null) {
+            state.recipients = target.recipientUsernames();
+            stopIfIdle(key, state);
+          }
+        }
+      }
+    }
+  }
+
+  private void start(TypingKey key, String sessionId, Set<String> recipients) {
+    // Serialize transitions and delivery for this sender and chat only. A concurrent
+    // final stop may have retired the state while this start waited for its turn.
+    while (true) {
+      TypingState state = activeTyping.computeIfAbsent(key, ignored -> new TypingState());
+      synchronized (state) {
+        if (activeTyping.get(key) != state) {
+          continue;
+        }
+        if (state.start(sessionId, recipients, clock.instant())) {
+          relay(key, recipients, TYPING_START);
+        }
+        return;
+      }
+    }
   }
 
   public void handleDisconnect(String sessionId) {
@@ -71,58 +122,38 @@ public class TypingIndicatorService {
       return;
     }
 
-    Set<TypingKey> keys = keysBySession.remove(sessionId);
-    if (keys == null) {
-      return;
-    }
-
-    keys.forEach(
-        key -> {
-          if (activeTyping.remove(key) != null) {
-            relayStop(key);
-          }
-        });
+    removeSessions((id, expiry) -> sessionId.equals(id));
   }
 
   @Scheduled(fixedDelay = 1000)
   void clearStaleTypingEntries() {
-    Instant now = Instant.now();
+    Instant now = clock.instant();
+    removeSessions((id, expiry) -> !expiry.isAfter(now));
+  }
+
+  private void removeSessions(BiPredicate<String, Instant> remove) {
     activeTyping.forEach(
-        (key, expiresAt) -> {
-          if (!expiresAt.isAfter(now) && activeTyping.remove(key, expiresAt)) {
-            removeKeyFromSessions(key);
-            relayStop(key);
+        (key, state) -> {
+          synchronized (state) {
+            if (state
+                .expiresBySession
+                .entrySet()
+                .removeIf(s -> remove.test(s.getKey(), s.getValue()))) {
+              stopIfIdle(key, state);
+            }
           }
         });
   }
 
-  private void handleTypingStart(TypingIndicatorDto event, String username, String sessionId) {
-    User sender = findUser(username);
-    TypingTarget target = resolveTarget(event, sender);
-    TypingKey key = TypingKey.from(target, sender);
-
-    Instant now = Instant.now();
-    Instant lastStart = lastStartByKey.get(key);
-    if (lastStart != null && Duration.between(lastStart, now).compareTo(START_THROTTLE) < 0) {
+  private void stopIfIdle(TypingKey key, TypingState state) {
+    if (!state.expiresBySession.isEmpty()) {
       return;
     }
-
-    lastStartByKey.put(key, now);
-    activeTyping.put(key, now.plus(STALE_TIMEOUT));
-    if (sessionId != null) {
-      keysBySession.computeIfAbsent(sessionId, ignored -> ConcurrentHashMap.newKeySet()).add(key);
+    try {
+      relay(key, state.recipients, TYPING_STOP);
+    } finally {
+      activeTyping.remove(key, state);
     }
-    relay(key, TYPING_START);
-  }
-
-  private void handleTypingStop(TypingIndicatorDto event, String username, String sessionId) {
-    User sender = findUser(username);
-    TypingTarget target = resolveTarget(event, sender);
-    TypingKey key = TypingKey.from(target, sender);
-
-    activeTyping.remove(key);
-    removeKeyFromSession(sessionId, key);
-    relayStop(key);
   }
 
   private User findUser(String username) {
@@ -168,11 +199,7 @@ public class TypingIndicatorService {
     return left != null && right != null && Objects.equals(left.getId(), right.getId());
   }
 
-  private void relayStop(TypingKey key) {
-    relay(key, TYPING_STOP);
-  }
-
-  private void relay(TypingKey key, String type) {
+  private void relay(TypingKey key, Set<String> recipients, String type) {
     TypingIndicatorDto outbound = new TypingIndicatorDto();
     outbound.setType(type);
     outbound.setPrivateChatId(key.privateChatId());
@@ -180,35 +207,16 @@ public class TypingIndicatorService {
     outbound.setUserId(key.userId());
     outbound.setUsername(key.username());
 
-    key.recipientUsernames().stream()
+    recipients.stream()
         .filter(recipient -> !recipient.equals(key.username()))
         .forEach(
             recipient ->
                 messagingTemplate.convertAndSendToUser(recipient, "/queue/typing", outbound));
   }
 
-  private void removeKeyFromSession(String sessionId, TypingKey key) {
-    if (sessionId == null) {
-      return;
-    }
-
-    Set<TypingKey> keys = keysBySession.get(sessionId);
-    if (keys == null) {
-      return;
-    }
-    keys.remove(key);
-    if (keys.isEmpty()) {
-      keysBySession.remove(sessionId);
-    }
-  }
-
-  private void removeKeyFromSessions(TypingKey key) {
-    keysBySession.forEach((sessionId, ignored) -> removeKeyFromSession(sessionId, key));
-  }
-
   private record TypingTarget(Long privateChatId, Long groupId, Set<String> recipientUsernames) {
     static TypingTarget privateChat(PrivateChat chat) {
-      Set<String> recipients = ConcurrentHashMap.newKeySet();
+      Set<String> recipients = new HashSet<>();
       if (chat.getUser1() != null && chat.getUser1().getUsername() != null) {
         recipients.add(chat.getUser1().getUsername());
       }
@@ -219,7 +227,7 @@ public class TypingIndicatorService {
     }
 
     static TypingTarget group(Group group, Iterable<GroupMember> members) {
-      Set<String> recipients = ConcurrentHashMap.newKeySet();
+      Set<String> recipients = new HashSet<>();
       for (GroupMember member : members) {
         if (member.getUser() != null && member.getUser().getUsername() != null) {
           recipients.add(member.getUser().getUsername());
@@ -229,19 +237,23 @@ public class TypingIndicatorService {
     }
   }
 
-  private record TypingKey(
-      Long privateChatId,
-      Long groupId,
-      Long userId,
-      String username,
-      Set<String> recipientUsernames) {
-    static TypingKey from(TypingTarget target, User user) {
-      return new TypingKey(
-          target.privateChatId(),
-          target.groupId(),
-          user.getId(),
-          user.getUsername(),
-          target.recipientUsernames());
+  private record TypingKey(Long privateChatId, Long groupId, Long userId, String username) {}
+
+  private static final class TypingState {
+    // The optional session header can be absent, represented by a single null key.
+    final Map<String, Instant> expiresBySession = new HashMap<>();
+    Set<String> recipients = Set.of();
+    Instant nextStart = Instant.MIN;
+
+    boolean start(String sessionId, Set<String> currentRecipients, Instant now) {
+      // Throttle outbound messages only, never registration or renewal of a tab.
+      expiresBySession.put(sessionId, now.plus(STALE_TIMEOUT));
+      boolean notify = !now.isBefore(nextStart) || !recipients.equals(currentRecipients);
+      recipients = currentRecipients;
+      if (notify) {
+        nextStart = now.plus(START_THROTTLE);
+      }
+      return notify;
     }
   }
 }
