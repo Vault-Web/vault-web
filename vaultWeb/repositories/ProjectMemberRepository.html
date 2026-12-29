@@ -125,6 +125,9 @@ extends org.springframework.data.jpa.repository.JpaRepository&lt;<a href="../mod
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="../models/ProjectMember.html" title="class in vaultWeb.models">ProjectMember</a>&gt;</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#findByProjectIdOrderByIdAsc(java.lang.Long)" class="member-name-link">findByProjectIdOrderByIdAsc</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&nbsp;projectId)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="../models/ProjectMember.html" title="class in vaultWeb.models">ProjectMember</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#findByUserIdOrderByProjectIdDesc(java.lang.Long)" class="member-name-link">findByUserIdOrderByProjectIdDesc</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&nbsp;userId)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">&nbsp;</div>
 </div>
 </div>
 </div>
@@ -157,6 +160,13 @@ extends org.springframework.data.jpa.repository.JpaRepository&lt;<a href="../mod
 <section class="method-details" id="method-detail">
 <h2>Method Details</h2>
 <ul class="member-list">
+<li>
+<section class="detail" id="findByUserIdOrderByProjectIdDesc(java.lang.Long)">
+<h3>findByUserIdOrderByProjectIdDesc</h3>
+<div class="member-signature"><span class="annotations">@EntityGraph(attributePaths="project")
+</span><span class="return-type"><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="../models/ProjectMember.html" title="class in vaultWeb.models">ProjectMember</a>&gt;</span>&nbsp;<span class="element-name">findByUserIdOrderByProjectIdDesc</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&nbsp;userId)</span></div>
+</section>
+</li>
 <li>
 <section class="detail" id="existsByProjectIdAndUserId(java.lang.Long,java.lang.Long)">
 <h3>existsByProjectIdAndUserId</h3>
