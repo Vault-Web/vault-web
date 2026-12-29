@@ -31,7 +31,16 @@ with `npm audit`.
 
 ## Local Development
 
-The frontend can run against either an HTTP or HTTPS backend.
+The frontend can run against either an HTTP or HTTPS backend. In Bash,
+run these commands from the `frontend` directory before starting either mode.
+
+```bash
+npm ci
+touch public/runtime-config.local.js
+```
+
+The page loads this script on every visit. An empty file is enough to run the
+portal on its own. `touch` preserves any configuration you already have.
 
 ### Default Local Mode (HTTP)
 
@@ -43,7 +52,6 @@ By default, `src/environments/environment.ts` is configured with:
 To start the development server:
 
 ```bash
-npm install
 npm start -- --ssl false
 ```
 
@@ -73,20 +81,22 @@ Open your browser at:
 
 ### External Links (Navbar Dropdown / Mobile Menu)
 
-External links are loaded dynamically at runtime from: public/runtime-config.local.js (gitignored).
-
-Edit public/runtime-config.local.js to configure your custom external links.
-
-Links can opt in to forwarding the current Vault Web access token in the URL
-fragment. The target service must explicitly support this handoff:
+To connect a local Vault Habits instance, put the following JavaScript in
+`public/runtime-config.local.js` and reload the page. Git ignores this file.
 
 ```javascript
-{
-  name: "Habits",
-  url: "http://localhost:9001/vault-web-login",
-  forwardVaultWebToken: true,
-}
+window.__VAULT_WEB_EXTERNAL_LINKS__ = [
+  {
+    name: "Habits",
+    url: "http://localhost:9001/vault-web-login",
+    forwardVaultWebToken: true,
+  },
+];
 ```
+
+Add other links to the same array. Omit `forwardVaultWebToken` for ordinary
+links. Set it to `true` only for a trusted service that explicitly supports
+receiving the current Vault Web access token in the URL fragment.
 
 ## Running Tests
 

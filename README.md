@@ -56,8 +56,14 @@ In a second terminal at the repository root, run
 ```bash
 cd frontend
 npm ci
+touch public/runtime-config.local.js
 npm start
 ```
+
+The browser loads `runtime-config.local.js` when you open the portal.
+`touch` creates an empty script on a fresh checkout and preserves existing
+contents. See [runtime configuration](./frontend/README.md#vault-web-runtime-configuration)
+to connect other services.
 
 The [API documentation](https://localhost:8080/swagger-ui.html) and
 [portal](https://localhost:4200) use separate self-signed development
