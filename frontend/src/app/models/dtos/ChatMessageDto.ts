@@ -12,4 +12,5 @@ export interface ChatMessageDto {
   reactions?: ChatMessageReactionDto[];
   editedAt?: string;
   edited?: boolean;
+  editDeadline?: string;
 }
