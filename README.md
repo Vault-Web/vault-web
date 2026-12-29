@@ -23,6 +23,11 @@ The checked-in development settings in `.env` and
 If you change the database settings, update both. Compose binds PostgreSQL
 to `127.0.0.1:5433` by default.
 
+Run `bash scripts/tests/postgres-quickstart.sh` to test a clean startup.
+The test checks the health status and runs a query against both the portal
+database and `cloud-db`. It uses a separate Compose project with a temporary
+loopback port and removes its own volume on exit.
+
 To use pgAdmin at <http://127.0.0.1:8081>, run `docker compose up -d pgadmin`.
 If that port is busy, run `PGADMIN_HOST_PORT=18081 docker compose up -d pgadmin`
 and open <http://127.0.0.1:18081>. The first pgAdmin launch can take a minute.
