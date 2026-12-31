@@ -111,6 +111,7 @@ class ChatServiceTest {
     assertEquals(sender, result.getSender());
     assertEquals(group, result.getGroup());
     assertEquals(MessageType.TEXT, result.getMessageType());
+    assertNotNull(result.getCreatedAt());
     verify(chatMessageRepository).save(any(ChatMessage.class));
   }
 
@@ -681,6 +682,49 @@ class ChatServiceTest {
 
     assertThrows(IllegalArgumentException.class, () -> chatService.editMessage(dto, "alice"));
     verify(chatMessageRepository, never()).save(any());
+  }
+
+  @Test
+  void shouldRejectLegacyEditEvenWithFutureClientTimestamp() {
+    User alice = createUser(1L, "alice");
+    Group group = createGroup(10L);
+    ChatMessage message = new ChatMessage();
+    message.setId(77L);
+    message.setSender(alice);
+    message.setGroup(group);
+    message.setMessageType(MessageType.TEXT);
+    message.setTimestamp(java.time.Instant.now().plus(java.time.Duration.ofDays(1)));
+    ChatMessageEditedDto dto = new ChatMessageEditedDto();
+    dto.setMessageId(77L);
+    dto.setE2eePayload(VALID_E2EE_PAYLOAD);
+    dto.setSenderDeviceId(SENDER_DEVICE_ID);
+
+    when(chatMessageRepository.findWithLockById(77L)).thenReturn(Optional.of(message));
+    when(groupMemberRepository.existsByGroupIdAndUserUsername(10L, "alice")).thenReturn(true);
+
+    assertThrows(IllegalArgumentException.class, () -> chatService.editMessage(dto, "alice"));
+    verify(chatMessageRepository, never()).save(any());
+    ChatMessageDto history = chatService.toDto(message);
+    assertFalse(history.getEditAllowed());
+    assertNull(history.getEditDeadline());
+  }
+
+  @Test
+  void shouldExposeDeadlineBasedOnServerCreationTime() {
+    User alice = createUser(1L, "alice");
+    ChatMessage message = new ChatMessage();
+    message.setSender(alice);
+    message.setGroup(createGroup(10L));
+    message.setMessageType(MessageType.TEXT);
+    var createdAt = java.time.Instant.parse("2026-12-28T10:00:00Z");
+    message.setCreatedAt(createdAt);
+    message.setTimestamp(createdAt.plus(java.time.Duration.ofDays(1)));
+
+    ChatMessageDto dto = chatService.toDto(message);
+
+    assertTrue(dto.getEditAllowed());
+    assertEquals(
+        createdAt.plus(java.time.Duration.ofMinutes(15)).toString(), dto.getEditDeadline());
   }
 
   @Test

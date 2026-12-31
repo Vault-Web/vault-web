@@ -2025,6 +2025,7 @@ describe('PrivateChatDialogComponent message editing', () => {
         kind: 'text',
         content: 'hello',
         senderUsername: 'alice',
+        editAllowed: true,
         timestamp: '2026-12-28T10:00:00.000Z',
         clientMessageId: 'msg-1',
       }),
@@ -2036,9 +2037,31 @@ describe('PrivateChatDialogComponent message editing', () => {
         kind: 'text',
         content: 'legacy',
         senderUsername: 'alice',
+        editAllowed: false,
         timestamp: '2026-12-28T10:00:00.000Z',
       }),
+    ).toBeFalse();
+
+    expect(
+      component.canEditMessage({
+        id: 43,
+        kind: 'text',
+        content: 'eligible without client ID',
+        senderUsername: 'alice',
+        timestamp: '2026-12-28T10:00:00.000Z',
+        editAllowed: true,
+      }),
     ).toBeTrue();
+
+    expect(
+      component.canEditMessage({
+        id: 44,
+        kind: 'text',
+        content: 'unknown eligibility',
+        senderUsername: 'alice',
+        timestamp: '2026-12-28T10:00:00.000Z',
+      }),
+    ).toBeFalse();
 
     expect(
       component.canEditMessage({
@@ -2055,6 +2078,7 @@ describe('PrivateChatDialogComponent message editing', () => {
         kind: 'sticker',
         content: 'Sticker',
         senderUsername: 'alice',
+        editAllowed: true,
         timestamp: '2026-12-28T10:00:00.000Z',
         clientMessageId: 'msg-3',
       }),
@@ -2065,6 +2089,7 @@ describe('PrivateChatDialogComponent message editing', () => {
         kind: 'text',
         content: 'deleted',
         senderUsername: 'alice',
+        editAllowed: true,
         timestamp: '2026-12-28T10:00:00.000Z',
         clientMessageId: 'msg-4',
         deleted: true,
@@ -2076,6 +2101,7 @@ describe('PrivateChatDialogComponent message editing', () => {
         kind: 'text',
         content: 'expired',
         senderUsername: 'alice',
+        editAllowed: true,
         timestamp: '2026-12-28T10:00:00.000Z',
         clientMessageId: 'msg-5',
         editDeadline: new Date(Date.now() - 60_000).toISOString(),
@@ -2087,6 +2113,7 @@ describe('PrivateChatDialogComponent message editing', () => {
         kind: 'text',
         content: 'eligible',
         senderUsername: 'alice',
+        editAllowed: true,
         timestamp: '2026-12-28T10:00:00.000Z',
         clientMessageId: 'msg-6',
         editDeadline: new Date(Date.now() + 60_000).toISOString(),
@@ -2099,6 +2126,7 @@ describe('PrivateChatDialogComponent message editing', () => {
       kind: 'text' as const,
       content: 'original',
       senderUsername: 'alice',
+      editAllowed: true,
       privateChatId: 10,
       timestamp: '2026-12-28T10:00:00.000Z',
       clientMessageId: 'msg-1',
@@ -2118,6 +2146,7 @@ describe('PrivateChatDialogComponent message editing', () => {
       kind: 'text' as const,
       content: 'original',
       senderUsername: 'alice',
+      editAllowed: true,
       privateChatId: 10,
       timestamp: '2026-12-28T10:00:00.000Z',
       clientMessageId: 'msg-1',
@@ -2167,6 +2196,7 @@ describe('PrivateChatDialogComponent message editing', () => {
       kind: 'text' as const,
       content: 'original',
       senderUsername: 'alice',
+      editAllowed: true,
       privateChatId: 10,
       timestamp: '2026-12-28T10:00:00.000Z',
       clientMessageId: 'msg-2',
@@ -2194,6 +2224,7 @@ describe('PrivateChatDialogComponent message editing', () => {
       kind: 'text' as const,
       content: 'original',
       senderUsername: 'alice',
+      editAllowed: true,
       privateChatId: 10,
       timestamp: '2026-12-28T10:00:00.000Z',
       clientMessageId: 'msg-3',
@@ -2224,6 +2255,7 @@ describe('PrivateChatDialogComponent message editing', () => {
         kind: 'text',
         content: 'original',
         senderUsername: 'alice',
+        editAllowed: true,
         privateChatId: 10,
         timestamp: '2026-12-28T10:00:00.000Z',
       },
@@ -2289,6 +2321,7 @@ describe('PrivateChatDialogComponent message editing', () => {
       {
         id: 201,
         senderUsername: 'alice',
+        editAllowed: true,
         privateChatId: 10,
         timestamp: '2026-12-28T10:00:00.000Z',
         e2eePayload: 'hist-payload',
@@ -2322,6 +2355,7 @@ describe('PrivateChatDialogComponent message editing', () => {
     liveMessages.next({
       id: 301,
       senderUsername: 'alice',
+      editAllowed: true,
       privateChatId: 10,
       timestamp: '2026-12-28T10:00:00.000Z',
       e2eePayload: 'live-msg',
@@ -2356,6 +2390,7 @@ describe('PrivateChatDialogComponent message editing', () => {
         kind: 'text',
         content: 'v1',
         senderUsername: 'alice',
+        editAllowed: true,
         privateChatId: 10,
         timestamp: '2026-12-28T10:00:00.000Z',
         clientMessageId: 'cid-401',

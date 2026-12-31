@@ -13,4 +13,5 @@ export interface ChatMessageDto {
   editedAt?: string;
   edited?: boolean;
   editDeadline?: string;
+  editAllowed?: boolean;
 }

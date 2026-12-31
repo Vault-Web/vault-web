@@ -203,13 +203,12 @@ public class ChatService {
       dto.setEditedAt(message.getEditedAt().toString());
       dto.setEdited(true);
     }
-    Instant deadlineBase =
-        message.getCreatedAt() != null ? message.getCreatedAt() : message.getTimestamp();
-    if (!message.isDeleted()
-        && messageType == MessageType.TEXT
-        && editWindowMinutes > 0
-        && deadlineBase != null) {
-      dto.setEditDeadline(deadlineBase.plus(Duration.ofMinutes(editWindowMinutes)).toString());
+    Instant createdAt = message.getCreatedAt();
+    boolean editAllowed =
+        !message.isDeleted() && messageType == MessageType.TEXT && createdAt != null;
+    dto.setEditAllowed(editAllowed);
+    if (editAllowed && editWindowMinutes > 0) {
+      dto.setEditDeadline(createdAt.plus(Duration.ofMinutes(editWindowMinutes)).toString());
     }
 
     return dto;
@@ -310,16 +309,16 @@ public class ChatService {
     if (type != MessageType.TEXT) {
       throw new IllegalArgumentException("Poll messages cannot be edited");
     }
-    // Enforce deadline against server-assigned createdAt; fall back to timestamp
-    // only for legacy pre-V7 rows.
-    Instant deadlineBase =
-        message.getCreatedAt() != null ? message.getCreatedAt() : message.getTimestamp();
-    if (editWindowMinutes > 0
-        && deadlineBase != null
-        && Instant.now().isAfter(deadlineBase.plus(Duration.ofMinutes(editWindowMinutes)))) {
-      throw new IllegalArgumentException("Message edit window has expired");
+    // Legacy rows have no trusted creation time, so they cannot be edited.
+    Instant createdAt = message.getCreatedAt();
+    if (createdAt == null) {
+      throw new IllegalArgumentException("Message has no trusted creation time");
     }
     Instant now = Instant.now();
+    if (editWindowMinutes > 0
+        && now.isAfter(createdAt.plus(Duration.ofMinutes(editWindowMinutes)))) {
+      throw new IllegalArgumentException("Message edit window has expired");
+    }
     message.setE2eePayload(dto.getE2eePayload());
     message.setSenderDeviceId(dto.getSenderDeviceId());
     message.setEditedAt(now);

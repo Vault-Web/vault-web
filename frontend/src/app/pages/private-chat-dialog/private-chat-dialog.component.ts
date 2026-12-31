@@ -39,22 +39,6 @@ import { renderChatMarkdown } from './chat-markdown';
 import { dayLabel, isSameLocalDay } from './chat-day-separator';
 import { ChatMessageEditedDto } from '../../models/dtos/ChatMessageEditedDto';
 
-interface ChatMessageView {
-  kind: 'text' | 'sticker';
-  content: string;
-  stickerId?: string;
-  stickerSrc?: string;
-  stickerLabel?: string;
-  senderUsername?: string;
-  privateChatId?: number;
-  groupId?: number | null;
-  timestamp: string;
-  clientMessageId?: string;
-  deleted?: boolean;
-  editedAt?: string;
-  edited?: boolean;
-}
-
 interface EncryptedMessageBodyV1 {
   v: 1;
   text: string;
@@ -107,6 +91,7 @@ interface ChatMessageView {
   editedAt?: string;
   edited?: boolean;
   editDeadline?: string;
+  editAllowed?: boolean;
   reactionGroups?: ReactionGroupView[];
 }
 
@@ -763,6 +748,7 @@ export class PrivateChatDialogComponent
       editedAt: message.editedAt,
       edited: message.edited ?? Boolean(message.editedAt),
       editDeadline: message.editDeadline,
+      editAllowed: message.editAllowed,
     };
   }
 
@@ -940,13 +926,14 @@ export class PrivateChatDialogComponent
       msg.senderUsername !== this.currentUsername ||
       msg.deleted ||
       msg.kind !== 'text' ||
+      msg.editAllowed !== true ||
       !(msg.clientMessageId || msg.id != null)
     ) {
       return false;
     }
     if (msg.editDeadline) {
       const deadlineMs = Date.parse(msg.editDeadline);
-      if (!Number.isNaN(deadlineMs) && Date.now() > deadlineMs) {
+      if (Number.isNaN(deadlineMs) || Date.now() > deadlineMs) {
         return false;
       }
     }
