@@ -415,7 +415,7 @@ class ChatServiceTest {
     message.setGroup(group);
     message.setClientMessageId("client-uuid-123");
 
-    when(chatMessageRepository.findByClientMessageId("client-uuid-123"))
+    when(chatMessageRepository.findWithLockByClientMessageId("client-uuid-123"))
         .thenReturn(Optional.of(message));
     when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -436,7 +436,7 @@ class ChatServiceTest {
     message.setPrivateChat(privateChat);
     message.setClientMessageId("client-uuid-456");
 
-    when(chatMessageRepository.findByClientMessageId("client-uuid-456"))
+    when(chatMessageRepository.findWithLockByClientMessageId("client-uuid-456"))
         .thenReturn(Optional.of(message));
     when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -456,7 +456,7 @@ class ChatServiceTest {
     message.setGroup(group);
     message.setClientMessageId("client-uuid-123");
 
-    when(chatMessageRepository.findByClientMessageId("client-uuid-123"))
+    when(chatMessageRepository.findWithLockByClientMessageId("client-uuid-123"))
         .thenReturn(Optional.of(message));
 
     assertThrows(
@@ -468,7 +468,8 @@ class ChatServiceTest {
 
   @Test
   void shouldThrowEntityNotFound_whenClientMessageIdDoesNotExist() {
-    when(chatMessageRepository.findByClientMessageId("missing-id")).thenReturn(Optional.empty());
+    when(chatMessageRepository.findWithLockByClientMessageId("missing-id"))
+        .thenReturn(Optional.empty());
 
     assertThrows(
         EntityNotFoundException.class, () -> chatService.deleteMessage("missing-id", "user1"));
@@ -571,6 +572,23 @@ class ChatServiceTest {
     assertNotNull(result.getEditedAt());
     assertNotNull(message.getEditedAt());
     verify(chatMessageRepository).save(message);
+  }
+
+  @Test
+  void shouldRejectEdit_whenTargetIdentifiersConflict() {
+    ChatMessage message = new ChatMessage();
+    message.setId(70L);
+    message.setClientMessageId("cid-70");
+    ChatMessageEditedDto dto = new ChatMessageEditedDto();
+    dto.setMessageId(71L);
+    dto.setClientMessageId("cid-70");
+    dto.setE2eePayload(VALID_E2EE_PAYLOAD);
+    dto.setSenderDeviceId(SENDER_DEVICE_ID);
+    when(chatMessageRepository.findWithLockByClientMessageId("cid-70"))
+        .thenReturn(Optional.of(message));
+
+    assertThrows(IllegalArgumentException.class, () -> chatService.editMessage(dto, "alice"));
+    verify(chatMessageRepository, never()).save(any());
   }
 
   @Test

@@ -247,7 +247,7 @@ public class ChatService {
   public ChatMessage deleteMessage(String clientMessageId, String currentUsername) {
     ChatMessage message =
         chatMessageRepository
-            .findByClientMessageId(clientMessageId)
+            .findWithLockByClientMessageId(clientMessageId)
             .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
 
     if (!message.getSender().getUsername().equals(currentUsername)) {
@@ -270,9 +270,14 @@ public class ChatService {
 
   private ChatMessage resolveMessageWithLock(Long messageId, String clientMessageId) {
     if (clientMessageId != null && !clientMessageId.isBlank()) {
-      return chatMessageRepository
-          .findWithLockByClientMessageId(clientMessageId)
-          .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
+      ChatMessage message =
+          chatMessageRepository
+              .findWithLockByClientMessageId(clientMessageId)
+              .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
+      if (messageId != null && !messageId.equals(message.getId())) {
+        throw new IllegalArgumentException("Conflicting target message IDs");
+      }
+      return message;
     }
     if (messageId != null) {
       return chatMessageRepository
