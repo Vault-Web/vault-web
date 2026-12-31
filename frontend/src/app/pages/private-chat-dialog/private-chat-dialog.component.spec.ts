@@ -2175,18 +2175,17 @@ describe('PrivateChatDialogComponent message editing', () => {
     expect(component.editingMessageKey).toBe('msg-1');
     expect(component.isSavingEdit).toBeTrue();
 
+    const request = wsService.sendEditMessage.calls.mostRecent().args[0];
+    expect(request.editRequestId).toBeTruthy();
     editedEvents.next({
-      messageId: 101,
-      clientMessageId: 'msg-1',
-      privateChatId: 10,
-      e2eePayload: '{"ciphertext":"edited"}',
-      senderDeviceId: 'dev-1',
+      ...request,
       editedAt: '2026-12-28T10:05:00.000Z',
     });
     tick();
 
     expect(component.editingMessageKey).toBeNull();
     expect(component.isSavingEdit).toBeFalse();
+    expect(component.messages[0].content).toBe('updated text');
     discardPeriodicTasks();
   }));
 
@@ -2208,7 +2207,23 @@ describe('PrivateChatDialogComponent message editing', () => {
     void component.saveEdit(msg);
     tick();
 
-    chatErrors.next({ error: 'Message edit window has expired' });
+    const request = wsService.sendEditMessage.calls.mostRecent().args[0];
+    chatErrors.next({
+      error: 'Unrelated send failed',
+      clientMessageId: 'other-message',
+    });
+    chatErrors.next({
+      error: 'Another edit failed',
+      editRequestId: 'other-request',
+    });
+    tick();
+    expect(component.isSavingEdit).toBeTrue();
+    expect(component.editingText).toBe('my draft');
+
+    chatErrors.next({
+      error: 'Message edit window has expired',
+      editRequestId: request.editRequestId,
+    });
     tick();
 
     expect(component.editingMessageKey).toBe('msg-2');
@@ -2243,8 +2258,79 @@ describe('PrivateChatDialogComponent message editing', () => {
     expect(component.editingText).toBe('pending draft');
     expect(component.isSavingEdit).toBeFalse();
     expect(component.editErrorMessage).toBe(
-      'Edit timed out. Please try again.',
+      'Could not confirm the edit. Your draft was preserved.',
     );
+    discardPeriodicTasks();
+  }));
+
+  it('keeps the active draft when another device edits the same message', fakeAsync(() => {
+    const msg = {
+      id: 104,
+      kind: 'text' as const,
+      content: 'original',
+      senderUsername: 'alice',
+      editAllowed: true,
+      privateChatId: 10,
+      timestamp: '2026-12-28T10:00:00.000Z',
+      clientMessageId: 'msg-4',
+    };
+    component.messages = [msg];
+    component.startEditing(msg);
+    component.editingText = 'my local draft';
+    void component.saveEdit(msg);
+    tick();
+    const request = wsService.sendEditMessage.calls.mostRecent().args[0];
+    e2eeService.decryptPayload.and.resolveTo(
+      JSON.stringify({ v: 2, kind: 'text', text: 'remote edit' }),
+    );
+    editedEvents.next({
+      ...request,
+      editRequestId: 'another-device-request',
+      e2eePayload: 'remote-payload',
+      editedAt: '2026-12-28T10:04:00.000Z',
+    });
+    tick();
+    expect(component.messages[0].content).toBe('remote edit');
+    expect(component.editingText).toBe('my local draft');
+    expect(component.isSavingEdit).toBeTrue();
+    editedEvents.next({ ...request, editedAt: '2026-12-28T10:05:00.000Z' });
+    tick();
+    expect(component.messages[0].content).toBe('my local draft');
+    expect(component.editingMessageKey).toBeNull();
+    discardPeriodicTasks();
+  }));
+
+  it('confirms a persisted edit from history if the WebSocket acknowledgement is lost', fakeAsync(() => {
+    const msg = {
+      id: 105,
+      kind: 'text' as const,
+      content: 'original',
+      senderUsername: 'alice',
+      editAllowed: true,
+      privateChatId: 10,
+      timestamp: '2026-12-28T10:00:00.000Z',
+      clientMessageId: 'msg-5',
+    };
+    component.messages = [msg];
+    component.startEditing(msg);
+    component.editingText = 'persisted draft';
+    void component.saveEdit(msg);
+    tick();
+    const request = wsService.sendEditMessage.calls.mostRecent().args[0];
+    chatService.getMessages.and.returnValue(
+      of([
+        {
+          ...msg,
+          e2eePayload: request.e2eePayload,
+          editedAt: '2026-12-28T10:05:00.000Z',
+        },
+      ]),
+    );
+    tick(10000);
+    expect(component.isSavingEdit).toBeFalse();
+    expect(component.editingMessageKey).toBeNull();
+    expect(component.messages[0].content).toBe('persisted draft');
+    expect(component.messages[0].edited).toBeTrue();
     discardPeriodicTasks();
   }));
 

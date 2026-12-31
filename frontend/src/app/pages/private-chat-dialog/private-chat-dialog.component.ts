@@ -21,7 +21,7 @@ import { ChatErrorDto } from '../../models/dtos/ChatErrorDto';
 import { TypingIndicatorDto } from '../../models/dtos/TypingIndicatorDto';
 import { WebSocketService } from '../../services/web-socket.service';
 import { PrivateChatService } from '../../services/private-chat.service';
-import { Subscription } from 'rxjs/internal/Subscription';
+import { firstValueFrom, Subscription, timeout } from 'rxjs';
 import { E2eeService } from '../../services/e2ee.service';
 import { DeviceDto } from '../../models/dtos/DeviceDto';
 import { UiToastService } from '../../core/services/ui-toast.service';
@@ -113,6 +113,14 @@ type LiveChatEvent =
       decrypted?: Promise<string | null>;
     };
 
+interface PendingEdit {
+  requestId: string;
+  messageId?: number;
+  clientMessageId?: string;
+  text: string;
+  payload?: string;
+}
+
 interface PendingReaction {
   event: ChatMessageReactionDto;
   emoji: string | null;
@@ -173,6 +181,7 @@ export class PrivateChatDialogComponent
   editingText = '';
   isSavingEdit = false;
   editErrorMessage = '';
+  private pendingEdit: PendingEdit | null = null;
   private editTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly editAckTimeoutMs = 10000;
   private readonly maxEditLength = 4000;
@@ -256,7 +265,7 @@ export class PrivateChatDialogComponent
     this.reactionSub?.unsubscribe();
     this.reconnectSub?.unsubscribe();
     this.loadMessagesSub?.unsubscribe();
-    this.clearEditTimeout();
+    this.cancelEditing();
   }
   private subscribeToActiveEditedMessages(): Subscription {
     if (this.isGroupChat && this.groupId) {
@@ -315,9 +324,6 @@ export class PrivateChatDialogComponent
     target.content = text;
     target.editedAt = event.editedAt ?? new Date().toISOString();
     target.edited = true;
-    if (this.editingMessageKey === this.getMessageKey(target)) {
-      this.cancelEditing();
-    }
     this.applySearch();
   }
 
@@ -563,10 +569,14 @@ export class PrivateChatDialogComponent
   }
 
   private handleChatError(event: ChatErrorDto): void {
-    if (this.editingMessageKey && this.isSavingEdit) {
-      this.clearEditTimeout();
-      this.isSavingEdit = false;
-      this.editErrorMessage = event.error || 'Could not update message.';
+    if (
+      this.pendingEdit &&
+      event.editRequestId === this.pendingEdit.requestId
+    ) {
+      this.failEdit(
+        this.pendingEdit,
+        event.error || 'Could not update message.',
+      );
     }
     this.toast.error('Action failed', event.error || 'Something went wrong.');
   }
@@ -658,13 +668,22 @@ export class PrivateChatDialogComponent
               break;
             }
             case 'edit': {
-              const text = await (liveEvent.decrypted ??=
-                this.decryptEditedText(liveEvent.event.e2eePayload));
+              const acknowledged = this.matchEditAcknowledgement(
+                liveEvent.event,
+              );
+              const text =
+                acknowledged?.text ??
+                (await (liveEvent.decrypted ??= this.decryptEditedText(
+                  liveEvent.event.e2eePayload,
+                )));
               if (this.isLoadingHistory || this.destroyed) {
                 return;
               }
               if (text) {
                 this.applyEditedMessage(liveEvent.event, text);
+              }
+              if (acknowledged && this.pendingEdit === acknowledged) {
+                this.cancelEditing();
               }
               break;
             }
@@ -918,7 +937,10 @@ export class PrivateChatDialogComponent
   }
   getMessageKey(msg: ChatMessageView): string {
     return (
-      msg.clientMessageId ?? `${msg.senderUsername ?? ''}:${msg.timestamp}`
+      msg.clientMessageId ??
+      (msg.id != null
+        ? `id:${msg.id}`
+        : `${msg.senderUsername ?? ''}:${msg.timestamp}`)
     );
   }
   canEditMessage(msg: ChatMessageView): boolean {
@@ -940,8 +962,10 @@ export class PrivateChatDialogComponent
     return true;
   }
   startEditing(msg: ChatMessageView): void {
-    if (!this.canEditMessage(msg)) return;
-    this.editingMessageKey = this.getMessageKey(msg);
+    if (this.isSavingEdit || !this.canEditMessage(msg)) return;
+    const key = this.getMessageKey(msg);
+    if (this.editingMessageKey === key) return;
+    this.editingMessageKey = key;
     this.editingText = msg.content;
     this.editErrorMessage = '';
   }
@@ -954,13 +978,19 @@ export class PrivateChatDialogComponent
 
   cancelEditing(): void {
     this.clearEditTimeout();
+    this.pendingEdit = null;
     this.editingMessageKey = null;
     this.editingText = '';
     this.editErrorMessage = '';
     this.isSavingEdit = false;
   }
   async saveEdit(msg: ChatMessageView): Promise<void> {
-    if (this.isSavingEdit || !this.canEditMessage(msg)) return;
+    if (this.isSavingEdit || this.editingMessageKey !== this.getMessageKey(msg))
+      return;
+    if (!this.canEditMessage(msg)) {
+      this.editErrorMessage = 'This message can no longer be edited.';
+      return;
+    }
     const trimmed = this.editingText.trim();
     if (!trimmed) {
       this.editErrorMessage = 'Message cannot be empty';
@@ -974,17 +1004,23 @@ export class PrivateChatDialogComponent
       this.cancelEditing();
       return;
     }
+    const pending: PendingEdit = {
+      requestId: crypto.randomUUID(),
+      messageId: msg.id,
+      clientMessageId: msg.clientMessageId,
+      text: trimmed,
+    };
+    this.pendingEdit = pending;
     this.isSavingEdit = true;
     this.editErrorMessage = '';
-    let awaitingServerAck = false;
     try {
       await this.e2eeService.ensureDeviceRegistered();
       this.devices = await this.fetchDevices();
       if (!this.devices.length) {
         this.devices = await this.fetchDevices(true);
         if (!this.devices.length) {
-          this.toast.error(
-            'Edit Failed',
+          this.failEdit(
+            pending,
             'No recipient devices available for encryption.',
           );
           return;
@@ -1001,47 +1037,123 @@ export class PrivateChatDialogComponent
         this.devices,
       );
       const isConnected = await this.wsService.ensureConnected();
+      if (this.pendingEdit !== pending || this.destroyed) return;
       if (!isConnected) {
-        this.toast.error(
-          'Edit Failed',
-          'Connection unavailable. Please try again',
-        );
+        this.failEdit(pending, 'Connection unavailable. Please try again.');
         return;
       }
+      pending.payload = JSON.stringify(payload);
       const dto: ChatMessageEditedDto = {
+        editRequestId: pending.requestId,
         messageId: msg.id,
         clientMessageId: msg.clientMessageId,
         groupId: this.isGroupChat ? this.groupId : null,
         privateChatId: this.isGroupChat ? null : this.privateChatId,
-        e2eePayload: JSON.stringify(payload),
+        e2eePayload: pending.payload,
         senderDeviceId: payload.senderDeviceId,
       };
       const sent = this.wsService.sendEditMessage(dto);
       if (!sent) {
-        this.toast.error(
-          'Edit Failed',
-          'Connection unavailable. Please try again',
-        );
+        this.failEdit(pending, 'Connection unavailable. Please try again.');
         return;
       }
-      awaitingServerAck = true;
-      this.clearEditTimeout();
+      if (this.pendingEdit !== pending) return;
       this.editTimeoutTimer = setTimeout(() => {
         this.editTimeoutTimer = null;
-        if (this.isSavingEdit) {
-          this.isSavingEdit = false;
-          this.editErrorMessage = 'Edit timed out. Please try again.';
-        }
+        void this.reconcileEdit(pending);
       }, this.editAckTimeoutMs);
     } catch (err) {
       console.error('Failed to edit message', err);
-      this.toast.error('Edit Failed', 'Could not update message');
-    } finally {
-      if (!awaitingServerAck) {
-        this.isSavingEdit = false;
-      }
+      this.failEdit(pending, 'Could not update message.');
     }
   }
+
+  private matchEditAcknowledgement(
+    event: ChatMessageEditedDto,
+  ): PendingEdit | null {
+    const pending = this.pendingEdit;
+    if (
+      !pending ||
+      pending.requestId !== event.editRequestId ||
+      pending.payload !== event.e2eePayload ||
+      !this.matchesEditTarget(pending, event.messageId, event.clientMessageId)
+    ) {
+      return null;
+    }
+    return pending;
+  }
+
+  private matchesEditTarget(
+    pending: PendingEdit,
+    messageId?: number,
+    clientMessageId?: string,
+  ): boolean {
+    return pending.messageId != null
+      ? pending.messageId === messageId
+      : !!pending.clientMessageId &&
+          pending.clientMessageId === clientMessageId;
+  }
+
+  private failEdit(pending: PendingEdit, message: string): void {
+    if (this.pendingEdit !== pending) return;
+    this.clearEditTimeout();
+    this.pendingEdit = null;
+    this.isSavingEdit = false;
+    this.editErrorMessage = message;
+  }
+
+  private async reconcileEdit(pending: PendingEdit): Promise<void> {
+    if (this.pendingEdit !== pending || this.destroyed) return;
+    const conversationId = this.activeConversationId;
+    if (conversationId == null) {
+      this.failEdit(
+        pending,
+        'Could not confirm the edit. Your draft was preserved.',
+      );
+      return;
+    }
+
+    try {
+      const history$ = this.isGroupChat
+        ? this.groupChatService.getMessages(conversationId)
+        : this.chatService.getMessages(conversationId);
+      const history = await firstValueFrom(history$.pipe(timeout(5000)));
+      if (this.pendingEdit !== pending || this.destroyed) return;
+
+      // The persisted ciphertext is unique to this submission. Matching only
+      // the message ID (or plaintext) would also accept edits from other devices.
+      const saved = history.find((message) =>
+        this.matchesEditTarget(pending, message.id, message.clientMessageId),
+      );
+      if (
+        saved?.editedAt &&
+        saved.e2eePayload &&
+        saved.e2eePayload === pending.payload
+      ) {
+        this.enqueueLiveEvent({
+          kind: 'edit',
+          event: {
+            editRequestId: pending.requestId,
+            messageId: saved.id,
+            clientMessageId: saved.clientMessageId,
+            e2eePayload: saved.e2eePayload,
+            senderDeviceId: saved.senderDeviceId ?? '',
+            editedAt: saved.editedAt,
+          },
+          decrypted: Promise.resolve(pending.text),
+        });
+        this.cancelEditing();
+        return;
+      }
+    } catch (err) {
+      console.error('Could not confirm edit from history', err);
+    }
+    this.failEdit(
+      pending,
+      'Could not confirm the edit. Your draft was preserved.',
+    );
+  }
+
   private async refreshDevices(): Promise<void> {
     this.devices = await this.fetchDevices(true);
   }

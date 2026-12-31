@@ -554,6 +554,7 @@ class ChatServiceTest {
     message.setE2eePayload("old-payload");
     message.setSenderDeviceId("old-dev");
     ChatMessageEditedDto dto = new ChatMessageEditedDto();
+    dto.setEditRequestId(java.util.UUID.randomUUID());
     dto.setClientMessageId("cid-70");
     dto.setE2eePayload(VALID_E2EE_PAYLOAD);
     dto.setSenderDeviceId(SENDER_DEVICE_ID);
@@ -566,6 +567,7 @@ class ChatServiceTest {
     ChatMessageEditedDto result = chatService.editMessage(dto, "alice");
     assertEquals(VALID_E2EE_PAYLOAD, result.getE2eePayload());
     assertEquals(SENDER_DEVICE_ID, result.getSenderDeviceId());
+    assertEquals(dto.getEditRequestId(), result.getEditRequestId());
     assertNotNull(result.getEditedAt());
     assertNotNull(message.getEditedAt());
     verify(chatMessageRepository).save(message);

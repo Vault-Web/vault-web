@@ -324,6 +324,7 @@ public class ChatService {
     message.setEditedAt(now);
     ChatMessage saved = chatMessageRepository.save(message);
     ChatMessageEditedDto result = new ChatMessageEditedDto();
+    result.setEditRequestId(dto.getEditRequestId());
     result.setMessageId(saved.getId());
     result.setClientMessageId(saved.getClientMessageId());
     result.setGroupId(saved.getGroup() != null ? saved.getGroup().getId() : null);

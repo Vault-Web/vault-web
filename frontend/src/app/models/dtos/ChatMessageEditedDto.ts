@@ -1,4 +1,5 @@
 export interface ChatMessageEditedDto {
+  editRequestId?: string;
   messageId?: number;
   clientMessageId?: string;
   groupId?: number | null;

@@ -1,7 +1,9 @@
 package vaultWeb.dtos;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -10,6 +12,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ChatMessageEditedDto {
+  @NotNull private UUID editRequestId;
+
   private Long messageId;
   private String clientMessageId;
   private Long groupId;

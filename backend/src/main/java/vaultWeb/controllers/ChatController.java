@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.security.access.AccessDeniedException;
@@ -21,6 +22,7 @@ import vaultWeb.dtos.ChatMessageDto;
 import vaultWeb.dtos.ChatMessageEditedDto;
 import vaultWeb.dtos.ChatMessageReactionDto;
 import vaultWeb.dtos.MessageStatusUpdateDto;
+import vaultWeb.exceptions.ChatMessageEditException;
 import vaultWeb.exceptions.PrivateMessageSendException;
 import vaultWeb.exceptions.UnauthorizedException;
 import vaultWeb.exceptions.notfound.PrivateChatNotFoundException;
@@ -265,7 +267,8 @@ public class ChatController {
     IllegalArgumentException.class,
     PrivateChatNotFoundException.class,
     UserNotFoundException.class,
-    PrivateMessageSendException.class
+    PrivateMessageSendException.class,
+    ChatMessageEditException.class
   })
   @SendToUser("/queue/errors")
   public ChatErrorDto handleChatException(Exception ex, Principal principal) {
@@ -275,15 +278,36 @@ public class ChatController {
         ex.getMessage());
     String clientMessageId =
         ex instanceof PrivateMessageSendException sendEx ? sendEx.getClientMessageId() : null;
-    return new ChatErrorDto(ex.getMessage(), clientMessageId);
+    return new ChatErrorDto(
+        ex.getMessage(),
+        clientMessageId,
+        ex instanceof ChatMessageEditException editEx ? editEx.getEditRequestId() : null);
+  }
+
+  @MessageExceptionHandler(MethodArgumentNotValidException.class)
+  @SendToUser("/queue/errors")
+  public ChatErrorDto handleChatValidationException(MethodArgumentNotValidException ex) {
+    Object target = ex.getBindingResult() != null ? ex.getBindingResult().getTarget() : null;
+    return new ChatErrorDto(
+        "Invalid chat request",
+        null,
+        target instanceof ChatMessageEditedDto edit ? edit.getEditRequestId() : null);
   }
 
   @MessageMapping("/chat.edit")
   public void editMessage(@Valid @Payload ChatMessageEditedDto editedDto, Principal principal) {
-    if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
-      throw new UnauthorizedException("User not authenticated");
+    ChatMessageEditedDto result;
+    try {
+      if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+        throw new UnauthorizedException("User not authenticated");
+      }
+      result = chatService.editMessage(editedDto, principal.getName());
+    } catch (EntityNotFoundException
+        | AccessDeniedException
+        | UnauthorizedException
+        | IllegalArgumentException ex) {
+      throw new ChatMessageEditException(editedDto.getEditRequestId(), ex);
     }
-    ChatMessageEditedDto result = chatService.editMessage(editedDto, principal.getName());
     if (result.getGroupId() != null) {
       messagingTemplate.convertAndSend("/topic/group/" + result.getGroupId() + "/edited", result);
     } else if (result.getPrivateChatId() != null) {
