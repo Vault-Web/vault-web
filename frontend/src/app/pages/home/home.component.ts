@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { UserService } from '../../services/user.service';
 import { UserDto } from '../../models/dtos/UserDto';
 import { CommonModule } from '@angular/common';
@@ -8,7 +8,7 @@ import { PrivateChatDto } from '../../models/dtos/PrivateChatDto';
 import { AuthService } from '../../services/auth.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { forkJoin, combineLatest, Subscription } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
@@ -30,7 +30,7 @@ import { GroupDto } from '../../models/dtos/GroupDto';
   templateUrl: './home.component.html',
   styleUrls: ['./home.component.scss'],
 })
-export class HomeComponent implements OnInit {
+export class HomeComponent implements OnInit, OnDestroy {
   private readonly USER_EXPANSION_SESSION_KEY = 'home:isAllUsersExpanded';
 
   users: UserDto[] = [];
@@ -67,6 +67,7 @@ export class HomeComponent implements OnInit {
   private requestedPrivateChatId: number | null = null;
   private requestedGroupId: number | null = null;
   private requestedGroupName: string | null = null;
+  private routeSub?: Subscription;
 
   constructor(
     private userService: UserService,
@@ -80,24 +81,46 @@ export class HomeComponent implements OnInit {
 
   ngOnInit(): void {
     this.currentUsername = this.authService.getUsername();
-    this.route.queryParamMap.subscribe((params) => {
-      const rawChatId = params.get('privateChatId');
-      const parsedChatId = rawChatId ? Number(rawChatId) : NaN;
-      this.requestedPrivateChatId =
-        Number.isInteger(parsedChatId) && parsedChatId > 0
-          ? parsedChatId
-          : null;
-
-      const rawGroupId = params.get('groupId');
-      const parsedGroupId = rawGroupId ? Number(rawGroupId) : NaN;
-      this.requestedGroupId =
-        Number.isInteger(parsedGroupId) && parsedGroupId > 0
-          ? parsedGroupId
-          : null;
-      this.requestedGroupName = params.get('groupName');
-
-      this.tryOpenRequestedPrivateChat();
-      this.tryOpenRequestedGroupChat();
+    this.routeSub = combineLatest([
+      this.route.data,
+      this.route.paramMap,
+      this.route.queryParamMap,
+    ]).subscribe(([data, params, queryParams]) => {
+      const legacyPrivateId = this.parsePositiveInt(
+        queryParams.get('privateChatId'),
+      );
+      if (legacyPrivateId !== null) {
+        void this.router.navigate(['/chats/private', legacyPrivateId], {
+          replaceUrl: true,
+        });
+        return;
+      }
+      const legacyGroupId = this.parsePositiveInt(queryParams.get('groupId'));
+      if (legacyGroupId !== null) {
+        void this.router.navigate(['/chats/group', legacyGroupId], {
+          replaceUrl: true,
+        });
+        return;
+      }
+      const chatType = data['chatType'] as 'private' | 'group' | undefined;
+      if (!chatType) {
+        this.requestedPrivateChatId = null;
+        this.requestedGroupId = null;
+        this.requestedGroupName = null;
+        this.clearActiveChatState();
+        return;
+      }
+      const parsedId = this.parsePositiveInt(params.get('id'));
+      if (parsedId === null) {
+        this.toast.error('Chat unavailable', 'Invalid conversation link.');
+        this.clearActiveChatState();
+        void this.router.navigate(['/'], { replaceUrl: true });
+        return;
+      }
+      this.requestedPrivateChatId = chatType === 'private' ? parsedId : null;
+      this.requestedGroupId = chatType === 'group' ? parsedId : null;
+      this.requestedGroupName = null;
+      this.applyRequestedChat();
     });
 
     if (!this.currentUsername) {
@@ -109,6 +132,9 @@ export class HomeComponent implements OnInit {
     this.loadData();
     const saved = sessionStorage.getItem(this.USER_EXPANSION_SESSION_KEY);
     this.isAllUsersExpanded = saved === 'true'; //default false
+  }
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
   }
 
   private loadData() {
@@ -133,8 +159,7 @@ export class HomeComponent implements OnInit {
           this.userGroups,
         );
         this.isLoading = false;
-        this.tryOpenRequestedPrivateChat();
-        this.tryOpenRequestedGroupChat();
+        this.applyRequestedChat();
       },
       error: (err: unknown) => {
         this.error = 'Failed to Load data.';
@@ -152,11 +177,16 @@ export class HomeComponent implements OnInit {
   openChat(username: string): void {
     if (!this.currentUsername) return;
 
-    this.selectedUsername = username;
-
     this.privateChatService.getOrCreatePrivateChat(username).subscribe({
       next: (chat: PrivateChatDto) => {
-        this.privateChatId = chat.id;
+        if (!this.privateChats.some((c) => c.id === chat.id)) {
+          this.privateChats = [chat, ...this.privateChats];
+          this.filteredPrivateChats = this.filterPrivateChats(
+            this.searchText,
+            this.privateChats,
+          );
+        }
+        void this.router.navigate(['/chats/private', chat.id]);
       },
       error: () => {
         console.error('Failed to get or create private chat');
@@ -169,10 +199,8 @@ export class HomeComponent implements OnInit {
   }
 
   closeChat(): void {
-    this.selectedUsername = null;
-    this.privateChatId = null;
-    this.selectedGroupId = null;
-    this.selectedGroupName = null;
+    this.clearActiveChatState();
+    void this.router.navigate(['/']);
   }
 
   toggleEditMode() {
@@ -201,17 +229,12 @@ export class HomeComponent implements OnInit {
   openPrivateChat(chat: PrivateChatDto) {
     if (this.isEditMode) return; //Don't open chat in edit mode
     if (!this.currentUsername) return;
-
-    const otherUserName =
-      chat.username1 === this.currentUsername ? chat.username2 : chat.username1;
-    this.selectedUsername = otherUserName;
-    this.privateChatId = chat.id;
+    void this.router.navigate(['/chats/private', chat.id]);
   }
 
   openGroupChat(group: GroupDto) {
     if (this.isEditMode) return;
-    this.selectedGroupName = group.name;
-    this.selectedGroupId = group.id;
+    void this.router.navigate(['/chats/group', group.id]);
   }
 
   onGroupChatKeydown(event: KeyboardEvent, group: GroupDto) {
@@ -222,51 +245,72 @@ export class HomeComponent implements OnInit {
     this.openGroupChat(group);
   }
 
-  private tryOpenRequestedPrivateChat(): void {
-    if (!this.requestedPrivateChatId || this.isLoading) {
-      return;
+  private parsePositiveInt(raw: string | null): number | null {
+    if (!raw || !/^\d+$/.test(raw)) {
+      return null;
     }
-
-    const chatToOpen = this.privateChats.find(
-      (chat) => chat.id === this.requestedPrivateChatId,
-    );
-    if (!chatToOpen) {
-      return;
-    }
-
-    this.openPrivateChat(chatToOpen);
-    this.requestedPrivateChatId = null;
-    this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { privateChatId: null },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    const parsed = Number(raw);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
   }
-
-  private tryOpenRequestedGroupChat(): void {
-    if (!this.requestedGroupId || this.isLoading) {
-      return;
-    }
-
-    const groupToOpen = this.userGroups.find(
-      (g) => g.id === this.requestedGroupId,
-    );
-    if (!groupToOpen) {
-      return;
-    }
-
-    this.openGroupChat(groupToOpen);
-    this.requestedGroupId = null;
-    this.requestedGroupName = null;
-    this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { groupId: null, groupName: null },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+  private clearActiveChatState(): void {
+    this.selectedUsername = null;
+    this.privateChatId = null;
+    this.selectedGroupId = null;
+    this.selectedGroupName = null;
   }
-
+  private activatePrivateChat(chat: PrivateChatDto): void {
+    if (!this.currentUsername) return;
+    const otherUserName =
+      chat.username1 === this.currentUsername ? chat.username2 : chat.username1;
+    this.selectedGroupId = null;
+    this.selectedGroupName = null;
+    this.selectedUsername = otherUserName;
+    this.privateChatId = chat.id;
+  }
+  private activateGroupChat(group: GroupDto): void {
+    this.selectedUsername = null;
+    this.privateChatId = null;
+    this.selectedGroupName = group.name;
+    this.selectedGroupId = group.id;
+  }
+  private applyRequestedChat(): void {
+    if (this.isLoading || this.error) {
+      return;
+    }
+    if (this.requestedPrivateChatId !== null) {
+      const chatToOpen = this.privateChats.find(
+        (chat) => chat.id === this.requestedPrivateChatId,
+      );
+      if (!chatToOpen) {
+        this.toast.error(
+          'Chat unavailable',
+          'This conversation could not be found or you do not have access.',
+        );
+        this.requestedPrivateChatId = null;
+        this.clearActiveChatState();
+        void this.router.navigate(['/'], { replaceUrl: true });
+        return;
+      }
+      this.activatePrivateChat(chatToOpen);
+      return;
+    }
+    if (this.requestedGroupId !== null) {
+      const groupToOpen = this.userGroups.find(
+        (g) => g.id === this.requestedGroupId,
+      );
+      if (!groupToOpen) {
+        this.toast.error(
+          'Chat unavailable',
+          'This group could not be found or you do not have access.',
+        );
+        this.requestedGroupId = null;
+        this.clearActiveChatState();
+        void this.router.navigate(['/'], { replaceUrl: true });
+        return;
+      }
+      this.activateGroupChat(groupToOpen);
+    }
+  }
   getOtherUsername(chat: PrivateChatDto): string {
     if (!this.currentUsername) return '';
 
@@ -427,5 +471,14 @@ export class HomeComponent implements OnInit {
   private isHttpStatusZero(err: unknown): boolean {
     const candidate = err as { status?: number };
     return candidate?.status === 0;
+  }
+  get activeChatKey(): string | null {
+    if (this.selectedUsername && this.privateChatId) {
+      return `private:${this.privateChatId}`;
+    }
+    if (this.selectedGroupName && this.selectedGroupId) {
+      return `group:${this.selectedGroupId}`;
+    }
+    return null;
   }
 }
