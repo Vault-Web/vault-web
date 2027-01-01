@@ -228,6 +228,8 @@ loadScripts(document, 'script');</script>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/dtos/ChatErrorDto.html#%3Cinit%3E(java.lang.String)" class="member-name-link">ChatErrorDto(String)</a> - Constructor for class vaultWeb.dtos.<a href="vaultWeb/dtos/ChatErrorDto.html" title="class in vaultWeb.dtos">ChatErrorDto</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="vaultWeb/dtos/ChatErrorDto.html#%3Cinit%3E(java.lang.String,java.lang.String)" class="member-name-link">ChatErrorDto(String, String)</a> - Constructor for class vaultWeb.dtos.<a href="vaultWeb/dtos/ChatErrorDto.html" title="class in vaultWeb.dtos">ChatErrorDto</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="vaultWeb/models/ChatMessage.html" class="type-name-link" title="class in vaultWeb.models">ChatMessage</a> - Class in <a href="vaultWeb/models/package-summary.html">vaultWeb.models</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/models/ChatMessage.html#%3Cinit%3E()" class="member-name-link">ChatMessage()</a> - Constructor for class vaultWeb.models.<a href="vaultWeb/models/ChatMessage.html" title="class in vaultWeb.models">ChatMessage</a></dt>
@@ -239,6 +241,16 @@ loadScripts(document, 'script');</script>
 <dt><a href="vaultWeb/dtos/ChatMessageDto.html" class="type-name-link" title="class in vaultWeb.dtos">ChatMessageDto</a> - Class in <a href="vaultWeb/dtos/package-summary.html">vaultWeb.dtos</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/dtos/ChatMessageDto.html#%3Cinit%3E()" class="member-name-link">ChatMessageDto()</a> - Constructor for class vaultWeb.dtos.<a href="vaultWeb/dtos/ChatMessageDto.html" title="class in vaultWeb.dtos">ChatMessageDto</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/dtos/ChatMessageEditedDto.html" class="type-name-link" title="class in vaultWeb.dtos">ChatMessageEditedDto</a> - Class in <a href="vaultWeb/dtos/package-summary.html">vaultWeb.dtos</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/dtos/ChatMessageEditedDto.html#%3Cinit%3E()" class="member-name-link">ChatMessageEditedDto()</a> - Constructor for class vaultWeb.dtos.<a href="vaultWeb/dtos/ChatMessageEditedDto.html" title="class in vaultWeb.dtos">ChatMessageEditedDto</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/exceptions/ChatMessageEditException.html" class="type-name-link" title="class in vaultWeb.exceptions">ChatMessageEditException</a> - Exception Class in <a href="vaultWeb/exceptions/package-summary.html">vaultWeb.exceptions</a></dt>
+<dd>
+<div class="block">Carries the request ID of a rejected edit so the client can identify the operation.</div>
+</dd>
+<dt><a href="vaultWeb/exceptions/ChatMessageEditException.html#%3Cinit%3E(java.util.UUID,java.lang.RuntimeException)" class="member-name-link">ChatMessageEditException(UUID, RuntimeException)</a> - Constructor for exception class vaultWeb.exceptions.<a href="vaultWeb/exceptions/ChatMessageEditException.html" title="class in vaultWeb.exceptions">ChatMessageEditException</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/models/ChatMessageReaction.html" class="type-name-link" title="class in vaultWeb.models">ChatMessageReaction</a> - Class in <a href="vaultWeb/models/package-summary.html">vaultWeb.models</a></dt>
 <dd>
@@ -564,6 +576,10 @@ loadScripts(document, 'script');</script>
 </dl>
 <h2 class="title" id="I:E">E</h2>
 <dl class="index">
+<dt><a href="vaultWeb/controllers/ChatController.html#editMessage(vaultWeb.dtos.ChatMessageEditedDto,java.security.Principal)" class="member-name-link">editMessage(ChatMessageEditedDto, Principal)</a> - Method in class vaultWeb.controllers.<a href="vaultWeb/controllers/ChatController.html" title="class in vaultWeb.controllers">ChatController</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/services/ChatService.html#editMessage(vaultWeb.dtos.ChatMessageEditedDto,java.lang.String)" class="member-name-link">editMessage(ChatMessageEditedDto, String)</a> - Method in class vaultWeb.services.<a href="vaultWeb/services/ChatService.html" title="class in vaultWeb.services">ChatService</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="vaultWeb/exceptions/EncryptionFailedException.html" class="type-name-link" title="class in vaultWeb.exceptions">EncryptionFailedException</a> - Exception Class in <a href="vaultWeb/exceptions/package-summary.html">vaultWeb.exceptions</a></dt>
 <dd>
 <div class="block">Thrown when encrypt failed.</div>
@@ -802,6 +818,8 @@ loadScripts(document, 'script');</script>
 <dt><a href="vaultWeb/repositories/SecurityEventRepository.html#findTop50ByUserOrderByTimestampDesc(vaultWeb.models.User)" class="member-name-link">findTop50ByUserOrderByTimestampDesc(User)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/SecurityEventRepository.html" title="interface in vaultWeb.repositories">SecurityEventRepository</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/repositories/ChatMessageRepository.html#findWithLockByClientMessageId(java.lang.String)" class="member-name-link">findWithLockByClientMessageId(String)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/ChatMessageRepository.html" title="interface in vaultWeb.repositories">ChatMessageRepository</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="vaultWeb/repositories/ChatMessageRepository.html#findWithLockById(java.lang.Long)" class="member-name-link">findWithLockById(Long)</a> - Method in interface vaultWeb.repositories.<a href="vaultWeb/repositories/ChatMessageRepository.html" title="interface in vaultWeb.repositories">ChatMessageRepository</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="vaultWeb/dtos/ProjectDto.Link.html#folder()" class="member-name-link">folder()</a> - Method in record class vaultWeb.dtos.<a href="vaultWeb/dtos/ProjectDto.Link.html" title="class in vaultWeb.dtos">ProjectDto.Link</a></dt>
 <dd>
@@ -1088,6 +1106,8 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Reports failures from STOMP handlers in this controller back to the client.</div>
 </dd>
+<dt><a href="vaultWeb/controllers/ChatController.html#handleChatValidationException(org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException)" class="member-name-link">handleChatValidationException(MethodArgumentNotValidException)</a> - Method in class vaultWeb.controllers.<a href="vaultWeb/controllers/ChatController.html" title="class in vaultWeb.controllers">ChatController</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="vaultWeb/exceptions/GlobalExceptionHandler.html#handleDataAccessException(org.springframework.dao.DataAccessException)" class="member-name-link">handleDataAccessException(DataAccessException)</a> - Method in class vaultWeb.exceptions.<a href="vaultWeb/exceptions/GlobalExceptionHandler.html" title="class in vaultWeb.exceptions">GlobalExceptionHandler</a></dt>
 <dd>
 <div class="block">Handles database-related exceptions and returns 500 Internal Server Error.</div>
