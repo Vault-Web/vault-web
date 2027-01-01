@@ -3,6 +3,7 @@ package vaultWeb.integration;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
@@ -62,18 +63,21 @@ class PostgresMigrationTest {
           "INSERT INTO security_event (event_type, status) VALUES ('LOGIN', 'SUCCESS')");
       statement.executeUpdate("INSERT INTO vault_user (id, username) VALUES (1, 'fixture')");
       statement.executeUpdate(
-          "INSERT INTO chat_message (id, sender_id, e2ee_payload) VALUES (1, 1, 'fixture-payload')");
+          "INSERT INTO chat_message (id, sender_id, e2ee_payload, timestamp) VALUES (1, 1,"
+              + " 'fixture-payload', NOW() + INTERVAL '1 day')");
     }
     try (var context = start(true);
         var connection = openSchema();
         var statement = connection.createStatement();
         var rows =
-            statement.executeQuery("SELECT deleted, e2ee_payload FROM chat_message WHERE id=1")) {
+            statement.executeQuery(
+                "SELECT deleted, e2ee_payload, created_at FROM chat_message WHERE id=1")) {
       assertTrue(context.isRunning());
       assertTrue(rows.next());
       assertFalse(rows.getBoolean("deleted"));
       assertFalse(rows.wasNull());
       assertEquals("fixture-payload", rows.getString("e2ee_payload"));
+      assertNull(rows.getTimestamp("created_at"));
       try (var auditRows =
           statement.executeQuery("SELECT event_type FROM security_event ORDER BY id")) {
         assertTrue(auditRows.next());
@@ -105,7 +109,8 @@ class PostgresMigrationTest {
         var statement = connection.createStatement();
         var rows =
             statement.executeQuery(
-                "SELECT count(*) FROM flyway_schema_history WHERE version IN ('2', '3', '4') AND success")) {
+                "SELECT count(*) FROM flyway_schema_history WHERE version IN ('2', '3', '4') AND"
+                    + " success")) {
       assertTrue(rows.next());
       assertEquals(3, rows.getInt(1));
     }

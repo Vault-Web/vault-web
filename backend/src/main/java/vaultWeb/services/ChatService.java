@@ -1,6 +1,7 @@
 package vaultWeb.services;
 
 import jakarta.persistence.EntityNotFoundException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -8,10 +9,12 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vaultWeb.dtos.ChatMessageDto;
+import vaultWeb.dtos.ChatMessageEditedDto;
 import vaultWeb.dtos.ChatMessageReactionDto;
 import vaultWeb.exceptions.UnauthorizedException;
 import vaultWeb.exceptions.notfound.GroupNotFoundException;
@@ -51,6 +54,9 @@ import vaultWeb.repositories.UserRepository;
 @Service
 @RequiredArgsConstructor
 public class ChatService {
+
+  @Value("${app.chat.edit-window-minutes:15}")
+  private long editWindowMinutes = 15;
 
   private final ChatMessageRepository chatMessageRepository;
   private final UserRepository userRepository;
@@ -99,7 +105,7 @@ public class ChatService {
     message.setSender(sender);
     message.setMessageType(messageType);
     message.setClientMessageId(dto.getClientMessageId());
-
+    message.setCreatedAt(Instant.now());
     if (dto.getTimestamp() != null) {
       message.setTimestamp(Instant.parse(dto.getTimestamp()));
     } else {
@@ -193,6 +199,17 @@ public class ChatService {
         dto.setPoll(pollService.toResponseDto(message.getPoll()));
       }
     }
+    if (message.getEditedAt() != null) {
+      dto.setEditedAt(message.getEditedAt().toString());
+      dto.setEdited(true);
+    }
+    Instant createdAt = message.getCreatedAt();
+    boolean editAllowed =
+        !message.isDeleted() && messageType == MessageType.TEXT && createdAt != null;
+    dto.setEditAllowed(editAllowed);
+    if (editAllowed && editWindowMinutes > 0) {
+      dto.setEditDeadline(createdAt.plus(Duration.ofMinutes(editWindowMinutes)).toString());
+    }
 
     return dto;
   }
@@ -230,7 +247,7 @@ public class ChatService {
   public ChatMessage deleteMessage(String clientMessageId, String currentUsername) {
     ChatMessage message =
         chatMessageRepository
-            .findByClientMessageId(clientMessageId)
+            .findWithLockByClientMessageId(clientMessageId)
             .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
 
     if (!message.getSender().getUsername().equals(currentUsername)) {
@@ -251,10 +268,78 @@ public class ChatService {
     return saved;
   }
 
-  /*
-   * Maps messages to DTOs and attaches their encrypted reactions
-   * in a single batch query so history endpoints avoid N+1 lookups.
-   */
+  private ChatMessage resolveMessageWithLock(Long messageId, String clientMessageId) {
+    if (clientMessageId != null && !clientMessageId.isBlank()) {
+      ChatMessage message =
+          chatMessageRepository
+              .findWithLockByClientMessageId(clientMessageId)
+              .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
+      if (messageId != null && !messageId.equals(message.getId())) {
+        throw new IllegalArgumentException("Conflicting target message IDs");
+      }
+      return message;
+    }
+    if (messageId != null) {
+      return chatMessageRepository
+          .findWithLockById(messageId)
+          .orElseThrow(() -> new EntityNotFoundException("Chat message not found"));
+    }
+    throw new IllegalArgumentException("Target message ID is required");
+  }
+
+  @Transactional
+  public ChatMessageEditedDto editMessage(ChatMessageEditedDto dto, String currentUsername) {
+    if (currentUsername == null || currentUsername.isBlank()) {
+      throw new UnauthorizedException("User not authenticated");
+    }
+    if (dto.getE2eePayload() == null
+        || dto.getE2eePayload().isBlank()
+        || dto.getSenderDeviceId() == null
+        || dto.getSenderDeviceId().isBlank()) {
+      throw new IllegalArgumentException(
+          "Missing end-to-end encrypted payload or sender device ID");
+    }
+    ChatMessage message = resolveMessageWithLock(dto.getMessageId(), dto.getClientMessageId());
+    if (message.isDeleted()) {
+      throw new EntityNotFoundException("Chat message not found");
+    }
+    authorizeMessageParticipant(message, currentUsername, "edit");
+    if (!message.getSender().getUsername().equals(currentUsername)) {
+      throw new AccessDeniedException("You can only edit your own messages");
+    }
+    // Stickers travel as E2EE payloads under MessageType.TEXT to avoid leaking message kind;
+    // backend rejects non-E2EE types (e.g. POLL) while client enforces text-only vs sticker.
+    MessageType type =
+        message.getMessageType() != null ? message.getMessageType() : MessageType.TEXT;
+    if (type != MessageType.TEXT) {
+      throw new IllegalArgumentException("Poll messages cannot be edited");
+    }
+    // Legacy rows have no trusted creation time, so they cannot be edited.
+    Instant createdAt = message.getCreatedAt();
+    if (createdAt == null) {
+      throw new IllegalArgumentException("Message has no trusted creation time");
+    }
+    Instant now = Instant.now();
+    if (editWindowMinutes > 0
+        && now.isAfter(createdAt.plus(Duration.ofMinutes(editWindowMinutes)))) {
+      throw new IllegalArgumentException("Message edit window has expired");
+    }
+    message.setE2eePayload(dto.getE2eePayload());
+    message.setSenderDeviceId(dto.getSenderDeviceId());
+    message.setEditedAt(now);
+    ChatMessage saved = chatMessageRepository.save(message);
+    ChatMessageEditedDto result = new ChatMessageEditedDto();
+    result.setEditRequestId(dto.getEditRequestId());
+    result.setMessageId(saved.getId());
+    result.setClientMessageId(saved.getClientMessageId());
+    result.setGroupId(saved.getGroup() != null ? saved.getGroup().getId() : null);
+    result.setPrivateChatId(saved.getPrivateChat() != null ? saved.getPrivateChat().getId() : null);
+    result.setE2eePayload(saved.getE2eePayload());
+    result.setSenderDeviceId(saved.getSenderDeviceId());
+    result.setEditedAt(saved.getEditedAt().toString());
+    return result;
+  }
+
   @Transactional(readOnly = true)
   public List<ChatMessageDto> toDtosWithReactions(List<ChatMessage> messages) {
     return toDtosWithReactions(messages, true);
@@ -303,7 +388,7 @@ public class ChatService {
   }
 
   /*
-   * Persists or removes an encrypted reaction for the authenticated participant,
+   * persists or removes an encrypted reaction for the authenticated participant,
    * enforcing the target message's chat membership boundary, idempotent adds,
    * and sender-scoped removals.
    */
@@ -382,15 +467,20 @@ public class ChatService {
   }
 
   private void authorizeMessageParticipant(ChatMessage message, String username) {
+    authorizeMessageParticipant(message, username, "react to");
+  }
+
+  private void authorizeMessageParticipant(ChatMessage message, String username, String action) {
     if (message.getGroup() != null) {
       if (!groupMemberRepository.existsByGroupIdAndUserUsername(
           message.getGroup().getId(), username)) {
-        throw new AccessDeniedException("Not allowed to react to messages in this group");
+        throw new AccessDeniedException("Not allowed to " + action + " messages in this group");
       }
     } else if (message.getPrivateChat() != null) {
       if (!privateChatRepository.existsByIdAndParticipantUsername(
           message.getPrivateChat().getId(), username)) {
-        throw new AccessDeniedException("Not allowed to react to messages in this private chat");
+        throw new AccessDeniedException(
+            "Not allowed to " + action + " messages in this private chat");
       }
     } else {
       throw new IllegalStateException("Message has no chat context");

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import jakarta.persistence.EntityNotFoundException;
 import java.security.Principal;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -24,7 +25,9 @@ import org.springframework.security.access.AccessDeniedException;
 import vaultWeb.dtos.ChatErrorDto;
 import vaultWeb.dtos.ChatMessageDeletedDto;
 import vaultWeb.dtos.ChatMessageDto;
+import vaultWeb.dtos.ChatMessageEditedDto;
 import vaultWeb.dtos.MessageStatusUpdateDto;
+import vaultWeb.exceptions.ChatMessageEditException;
 import vaultWeb.exceptions.PrivateMessageSendException;
 import vaultWeb.exceptions.UnauthorizedException;
 import vaultWeb.exceptions.notfound.PrivateChatNotFoundException;
@@ -428,6 +431,39 @@ class ChatControllerTest {
     return message;
   }
 
+  @Test
+  void shouldBroadcastEditWithRequestIdToAuthorizedGroup() {
+    ChatMessageEditedDto request = new ChatMessageEditedDto();
+    request.setEditRequestId(UUID.randomUUID());
+    ChatMessageEditedDto response = new ChatMessageEditedDto();
+    response.setEditRequestId(request.getEditRequestId());
+    response.setGroupId(10L);
+    when(chatService.editMessage(request, "alice")).thenReturn(response);
+
+    chatController.editMessage(request, () -> "alice");
+
+    verify(messagingTemplate).convertAndSend("/topic/group/10/edited", response);
+  }
+
+  @Test
+  void shouldCorrelateRejectedEditWithoutBroadcasting() {
+    Principal principal = () -> "alice";
+    ChatMessageEditedDto request = new ChatMessageEditedDto();
+    request.setEditRequestId(UUID.randomUUID());
+    when(chatService.editMessage(request, "alice"))
+        .thenThrow(new IllegalArgumentException("Message edit window has expired"));
+
+    ChatMessageEditException failure =
+        assertThrows(
+            ChatMessageEditException.class, () -> chatController.editMessage(request, principal));
+    ChatErrorDto result = chatController.handleChatException(failure, principal);
+
+    assertEquals(request.getEditRequestId(), result.getEditRequestId());
+    assertEquals("Message edit window has expired", result.getError());
+    assertNull(result.getClientMessageId());
+    verify(messagingTemplate, never()).convertAndSend(anyString(), any(ChatMessageEditedDto.class));
+  }
+
   // --- handleChatException ---
 
   @Test
@@ -452,6 +488,7 @@ class ChatControllerTest {
 
     assertEquals("Not allowed to send messages", result.getError());
     assertEquals("client-uuid-1", result.getClientMessageId());
+    assertNull(result.getEditRequestId());
   }
 
   @Test

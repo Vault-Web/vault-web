@@ -1,4 +1,4 @@
-/// <reference types="jasmine" />
+﻿/// <reference types="jasmine" />
 
 import {
   ComponentFixture,
@@ -13,6 +13,7 @@ import { UiToastService } from '../../core/services/ui-toast.service';
 import { ChatMessageDto } from '../../models/dtos/ChatMessageDto';
 import { ChatMessageReactionDto } from '../../models/dtos/ChatMessageReactionDto';
 import { ChatMessageDeletedDto } from '../../models/dtos/ChatMessageDeletedDto';
+import { ChatMessageEditedDto } from '../../models/dtos/ChatMessageEditedDto';
 import { ChatErrorDto } from '../../models/dtos/ChatErrorDto';
 import { TypingIndicatorDto } from '../../models/dtos/TypingIndicatorDto';
 import { DeviceDto } from '../../models/dtos/DeviceDto';
@@ -47,6 +48,9 @@ describe('PrivateChatDialogComponent typing indicators', () => {
       'subscribeToDeletedPrivateMessages',
       'subscribeToDeletedGroupMessages',
       'sendDeleteMessage',
+      'subscribeToPrivateEditedMessages',
+      'subscribeToGroupEditedMessages',
+      'sendEditMessage',
       'subscribeToChatErrors',
       'subscribeToPrivateReactions',
       'subscribeToGroupReactions',
@@ -67,7 +71,14 @@ describe('PrivateChatDialogComponent typing indicators', () => {
     wsService.ensureConnected.and.resolveTo(true);
     wsService.sendPrivateMessage.and.returnValue(true);
     wsService.sendGroupMessage.and.returnValue(true);
+    wsService.subscribeToPrivateEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
+    wsService.subscribeToGroupEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
     wsService.sendDeleteMessage.and.returnValue(true);
+    wsService.sendEditMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
     wsService.subscribeToPrivateReactions.and.returnValue(
       of<ChatMessageReactionDto>(),
@@ -197,6 +208,9 @@ describe('PrivateChatDialogComponent formatMessage', () => {
         'subscribeToDeletedPrivateMessages',
         'subscribeToDeletedGroupMessages',
         'sendDeleteMessage',
+        'subscribeToPrivateEditedMessages',
+        'subscribeToGroupEditedMessages',
+        'sendEditMessage',
         'subscribeToChatErrors',
         'subscribeToPrivateReactions',
         'subscribeToGroupReactions',
@@ -218,7 +232,14 @@ describe('PrivateChatDialogComponent formatMessage', () => {
     wsService.ensureConnected.and.resolveTo(true);
     wsService.sendPrivateMessage.and.returnValue(true);
     wsService.sendGroupMessage.and.returnValue(true);
+    wsService.subscribeToPrivateEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
+    wsService.subscribeToGroupEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
     wsService.sendDeleteMessage.and.returnValue(true);
+    wsService.sendEditMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
     wsService.subscribeToPrivateReactions.and.returnValue(
       of<ChatMessageReactionDto>(),
@@ -389,6 +410,9 @@ describe('PrivateChatDialogComponent duplicate message detection', () => {
       'subscribeToDeletedPrivateMessages',
       'subscribeToDeletedGroupMessages',
       'sendDeleteMessage',
+      'subscribeToPrivateEditedMessages',
+      'subscribeToGroupEditedMessages',
+      'sendEditMessage',
       'subscribeToChatErrors',
       'subscribeToPrivateReactions',
       'subscribeToGroupReactions',
@@ -413,7 +437,14 @@ describe('PrivateChatDialogComponent duplicate message detection', () => {
     wsService.ensureConnected.and.resolveTo(true);
     wsService.sendPrivateMessage.and.returnValue(true);
     wsService.sendGroupMessage.and.returnValue(true);
+    wsService.subscribeToPrivateEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
+    wsService.subscribeToGroupEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
     wsService.sendDeleteMessage.and.returnValue(true);
+    wsService.sendEditMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
     wsService.subscribeToPrivateReactions.and.returnValue(
       of<ChatMessageReactionDto>(),
@@ -530,7 +561,7 @@ describe('PrivateChatDialogComponent duplicate message detection', () => {
     });
   });
 
-  describe('fallback matching (no clientMessageId — legacy/pre-migration messages)', () => {
+  describe('fallback matching (no clientMessageId â€” legacy/pre-migration messages)', () => {
     it('regression test for #298: treats group message echo as duplicate despite undefined vs null privateChatId', () => {
       (component as any).messages = [
         {
@@ -639,6 +670,9 @@ describe('PrivateChatDialogComponent message deletion', () => {
       'subscribeToDeletedPrivateMessages',
       'subscribeToDeletedGroupMessages',
       'sendDeleteMessage',
+      'subscribeToPrivateEditedMessages',
+      'subscribeToGroupEditedMessages',
+      'sendEditMessage',
       'subscribeToChatErrors',
       'subscribeToPrivateReactions',
       'subscribeToGroupReactions',
@@ -659,7 +693,14 @@ describe('PrivateChatDialogComponent message deletion', () => {
     wsService.ensureConnected.and.resolveTo(true);
     wsService.sendPrivateMessage.and.returnValue(true);
     wsService.sendGroupMessage.and.returnValue(true);
+    wsService.subscribeToPrivateEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
+    wsService.subscribeToGroupEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
     wsService.sendDeleteMessage.and.returnValue(true);
+    wsService.sendEditMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(chatErrors.asObservable());
     wsService.subscribeToPrivateReactions.and.returnValue(
       of<ChatMessageReactionDto>(),
@@ -879,6 +920,9 @@ describe('PrivateChatDialogComponent emoji picker', () => {
         'subscribeToDeletedPrivateMessages',
         'subscribeToDeletedGroupMessages',
         'sendDeleteMessage',
+        'subscribeToPrivateEditedMessages',
+        'subscribeToGroupEditedMessages',
+        'sendEditMessage',
         'subscribeToChatErrors',
         'subscribeToPrivateReactions',
         'subscribeToGroupReactions',
@@ -900,7 +944,14 @@ describe('PrivateChatDialogComponent emoji picker', () => {
     wsService.ensureConnected.and.resolveTo(true);
     wsService.sendPrivateMessage.and.returnValue(true);
     wsService.sendGroupMessage.and.returnValue(true);
+    wsService.subscribeToPrivateEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
+    wsService.subscribeToGroupEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
     wsService.sendDeleteMessage.and.returnValue(true);
+    wsService.sendEditMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
     wsService.subscribeToPrivateReactions.and.returnValue(
       of<ChatMessageReactionDto>(),
@@ -1009,10 +1060,10 @@ describe('PrivateChatDialogComponent emoji picker', () => {
       input.value = component.newMessage;
       setCaret(input, 5); // right after "hello"
 
-      component.insertEmoji('😀');
+      component.insertEmoji('ðŸ˜€');
       tick();
 
-      expect(component.newMessage).toBe('hello😀 world');
+      expect(component.newMessage).toBe('helloðŸ˜€ world');
     }));
 
     it('inserts at the very start when the caret is at position 0', fakeAsync(() => {
@@ -1024,10 +1075,10 @@ describe('PrivateChatDialogComponent emoji picker', () => {
       input.value = component.newMessage;
       setCaret(input, 0);
 
-      component.insertEmoji('👍');
+      component.insertEmoji('ðŸ‘');
       tick();
 
-      expect(component.newMessage).toBe('👍world');
+      expect(component.newMessage).toBe('ðŸ‘world');
     }));
 
     it('inserts at the end when the caret is at the end of the text', fakeAsync(() => {
@@ -1039,10 +1090,10 @@ describe('PrivateChatDialogComponent emoji picker', () => {
       input.value = component.newMessage;
       setCaret(input, input.value.length);
 
-      component.insertEmoji('🔥');
+      component.insertEmoji('ðŸ”¥');
       tick();
 
-      expect(component.newMessage).toBe('hello🔥');
+      expect(component.newMessage).toBe('helloðŸ”¥');
     }));
 
     it('replaces a selected range rather than inserting alongside it', fakeAsync(() => {
@@ -1054,10 +1105,10 @@ describe('PrivateChatDialogComponent emoji picker', () => {
       input.value = component.newMessage;
       input.setSelectionRange(0, 5); // select "hello"
 
-      component.insertEmoji('👋');
+      component.insertEmoji('ðŸ‘‹');
       tick();
 
-      expect(component.newMessage).toBe('👋 world');
+      expect(component.newMessage).toBe('ðŸ‘‹ world');
     }));
 
     it('refocuses the message input after inserting an emoji', fakeAsync(() => {
@@ -1069,7 +1120,7 @@ describe('PrivateChatDialogComponent emoji picker', () => {
       input.value = component.newMessage;
       setCaret(input, 2);
 
-      component.insertEmoji('🎉');
+      component.insertEmoji('ðŸŽ‰');
       tick();
 
       expect(document.activeElement).toBe(input);
@@ -1084,10 +1135,10 @@ describe('PrivateChatDialogComponent emoji picker', () => {
       input.value = component.newMessage;
       setCaret(input, 2); // right after "hi"
 
-      component.insertEmoji('🎉');
+      component.insertEmoji('ðŸŽ‰');
       tick();
 
-      const expectedCaret = 'hi🎉'.length;
+      const expectedCaret = 'hiðŸŽ‰'.length;
       expect(input.selectionStart).toBe(expectedCaret);
       expect(input.selectionEnd).toBe(expectedCaret);
     }));
@@ -1108,10 +1159,10 @@ describe('PrivateChatDialogComponent emoji picker', () => {
     fixture.detectChanges();
 
     const picker = fixture.debugElement.query(By.css('app-emoji-picker'));
-    picker.triggerEventHandler('emojiSelected', '😀');
+    picker.triggerEventHandler('emojiSelected', 'ðŸ˜€');
     tick();
 
-    expect(insertSpy).toHaveBeenCalledWith('😀');
+    expect(insertSpy).toHaveBeenCalledWith('ðŸ˜€');
   }));
 });
 
@@ -1134,6 +1185,9 @@ describe('PrivateChatDialogComponent day separators', () => {
         'subscribeToDeletedPrivateMessages',
         'subscribeToDeletedGroupMessages',
         'sendDeleteMessage',
+        'subscribeToPrivateEditedMessages',
+        'subscribeToGroupEditedMessages',
+        'sendEditMessage',
         'subscribeToChatErrors',
         'subscribeToPrivateReactions',
         'subscribeToGroupReactions',
@@ -1155,7 +1209,14 @@ describe('PrivateChatDialogComponent day separators', () => {
     wsService.ensureConnected.and.resolveTo(true);
     wsService.sendPrivateMessage.and.returnValue(true);
     wsService.sendGroupMessage.and.returnValue(true);
+    wsService.subscribeToPrivateEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
+    wsService.subscribeToGroupEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
     wsService.sendDeleteMessage.and.returnValue(true);
+    wsService.sendEditMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
     wsService.subscribeToPrivateReactions.and.returnValue(
       of<ChatMessageReactionDto>(),
@@ -1302,6 +1363,9 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
       'subscribeToDeletedPrivateMessages',
       'subscribeToDeletedGroupMessages',
       'sendDeleteMessage',
+      'subscribeToPrivateEditedMessages',
+      'subscribeToGroupEditedMessages',
+      'sendEditMessage',
       'subscribeToChatErrors',
       'subscribeToPrivateReactions',
       'subscribeToGroupReactions',
@@ -1325,7 +1389,14 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
     wsService.ensureConnected.and.resolveTo(true);
     wsService.sendPrivateMessage.and.returnValue(true);
     wsService.sendGroupMessage.and.returnValue(true);
+    wsService.subscribeToPrivateEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
+    wsService.subscribeToGroupEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
     wsService.sendDeleteMessage.and.returnValue(true);
+    wsService.sendEditMessage.and.returnValue(true);
     wsService.subscribeToChatErrors.and.returnValue(of<ChatErrorDto>());
     wsService.subscribeToPrivateReactions.and.returnValue(
       privateReactions.asObservable(),
@@ -1371,7 +1442,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
       recipients: {},
     });
     e2eeService.decryptPayload.and.resolveTo(
-      JSON.stringify({ v: 1, type: 'reaction', emoji: '👍' }),
+      JSON.stringify({ v: 1, type: 'reaction', emoji: 'ðŸ‘' }),
     );
 
     const toast = jasmine.createSpyObj<UiToastService>('UiToastService', [
@@ -1459,7 +1530,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
 
     let pills = fixture.nativeElement.querySelectorAll('.reaction-pill');
     expect(pills.length).toBe(1);
-    expect(pills[0].textContent).toContain('👍');
+    expect(pills[0].textContent).toContain('ðŸ‘');
     expect(pills[0].textContent).toContain('2');
     expect(pills[0].getAttribute('aria-label')).toContain(
       'remove your reaction',
@@ -1494,7 +1565,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
     };
     component.messages = [msg];
 
-    await component.toggleReaction(msg, '👍');
+    await component.toggleReaction(msg, 'ðŸ‘');
     expect(wsService.sendReaction).toHaveBeenCalledWith(
       jasmine.objectContaining({
         messageId: 99,
@@ -1505,14 +1576,14 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
 
     msg.reactionGroups = [
       {
-        emoji: '👍',
+        emoji: 'ðŸ‘',
         users: ['alice'],
         userKeys: { alice: ['rk-thumbs-up'] },
         reactedByCurrentUser: true,
       },
     ];
 
-    await component.toggleReaction(msg, '👍');
+    await component.toggleReaction(msg, 'ðŸ‘');
     expect(wsService.sendReaction).toHaveBeenCalledWith(
       jasmine.objectContaining({
         messageId: 99,
@@ -1531,7 +1602,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
         });
       }
       return Promise.resolve(
-        JSON.stringify({ v: 1, type: 'reaction', emoji: '👍' }),
+        JSON.stringify({ v: 1, type: 'reaction', emoji: 'ðŸ‘' }),
       );
     });
 
@@ -1566,7 +1637,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
 
     expect(component.messages.length).toBe(1);
     expect(component.messages[0].reactionGroups?.length).toBe(1);
-    expect(component.messages[0].reactionGroups?.[0].emoji).toBe('👍');
+    expect(component.messages[0].reactionGroups?.[0].emoji).toBe('ðŸ‘');
     expect(component.messages[0].reactionGroups?.[0].users).toEqual(['bob']);
   }));
 
@@ -1676,7 +1747,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
         });
       }
       return Promise.resolve(
-        JSON.stringify({ v: 1, type: 'reaction', emoji: '👍' }),
+        JSON.stringify({ v: 1, type: 'reaction', emoji: 'ðŸ‘' }),
       );
     });
     const history$ = startHistoryRefresh();
@@ -1738,7 +1809,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
     history$.complete();
     flushMicrotasks();
 
-    resolveReaction(JSON.stringify({ v: 1, type: 'reaction', emoji: '👍' }));
+    resolveReaction(JSON.stringify({ v: 1, type: 'reaction', emoji: 'ðŸ‘' }));
     flushMicrotasks();
 
     expect(component.messages[0].reactionGroups?.[0].users).toEqual(['bob']);
@@ -1773,7 +1844,7 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
         );
       }
       return Promise.resolve(
-        JSON.stringify({ v: 1, type: 'reaction', emoji: '👍' }),
+        JSON.stringify({ v: 1, type: 'reaction', emoji: 'ðŸ‘' }),
       );
     });
 
@@ -1816,5 +1887,640 @@ describe('PrivateChatDialogComponent emoji reactions', () => {
 
     expect(component.messages.map((m) => m.id)).toEqual([302, 303]);
     expect(component.messages[0].content).toBe('fresh');
+  }));
+});
+
+describe('PrivateChatDialogComponent message editing', () => {
+  let fixture: ComponentFixture<PrivateChatDialogComponent>;
+  let component: PrivateChatDialogComponent;
+  let wsService: jasmine.SpyObj<WebSocketService>;
+  let chatService: jasmine.SpyObj<PrivateChatService>;
+  let e2eeService: jasmine.SpyObj<E2eeService>;
+  let liveMessages: Subject<ChatMessageDto>;
+  let editedEvents: Subject<ChatMessageEditedDto>;
+  let chatErrors: Subject<ChatErrorDto>;
+
+  beforeEach(async () => {
+    liveMessages = new Subject<ChatMessageDto>();
+    editedEvents = new Subject<ChatMessageEditedDto>();
+    chatErrors = new Subject<ChatErrorDto>();
+    wsService = jasmine.createSpyObj<WebSocketService>('WebSocketService', [
+      'subscribeToPrivateMessages',
+      'subscribeToTypingIndicators',
+      'sendTypingIndicator',
+      'ensureConnected',
+      'sendPrivateMessage',
+      'sendGroupMessage',
+      'subscribeToGroupMessages',
+      'subscribeToDeletedPrivateMessages',
+      'subscribeToDeletedGroupMessages',
+      'sendDeleteMessage',
+      'subscribeToPrivateEditedMessages',
+      'subscribeToGroupEditedMessages',
+      'sendEditMessage',
+      'subscribeToPrivateReactions',
+      'subscribeToGroupReactions',
+      'sendReaction',
+      'subscribeToChatErrors',
+    ]);
+    wsService.subscribeToPrivateMessages.and.returnValue(
+      liveMessages.asObservable(),
+    );
+    wsService.subscribeToGroupMessages.and.returnValue(of<ChatMessageDto>());
+    wsService.subscribeToDeletedPrivateMessages.and.returnValue(
+      of<ChatMessageDeletedDto>(),
+    );
+    wsService.subscribeToDeletedGroupMessages.and.returnValue(
+      of<ChatMessageDeletedDto>(),
+    );
+    wsService.subscribeToPrivateEditedMessages.and.returnValue(
+      editedEvents.asObservable(),
+    );
+    wsService.subscribeToGroupEditedMessages.and.returnValue(
+      of<ChatMessageEditedDto>(),
+    );
+    wsService.subscribeToPrivateReactions.and.returnValue(of());
+    wsService.subscribeToGroupReactions.and.returnValue(of());
+    wsService.sendReaction.and.returnValue(true);
+    wsService.subscribeToTypingIndicators.and.returnValue(
+      of<TypingIndicatorDto>(),
+    );
+    wsService.sendTypingIndicator.and.returnValue(true);
+    wsService.ensureConnected.and.resolveTo(true);
+    wsService.sendPrivateMessage.and.returnValue(true);
+    wsService.sendGroupMessage.and.returnValue(true);
+    wsService.sendDeleteMessage.and.returnValue(true);
+    wsService.sendEditMessage.and.returnValue(true);
+    wsService.subscribeToChatErrors.and.returnValue(chatErrors.asObservable());
+
+    chatService = jasmine.createSpyObj<PrivateChatService>(
+      'PrivateChatService',
+      ['getMessages', 'getDevices'],
+    );
+    chatService.getMessages.and.returnValue(of([]));
+    chatService.getDevices.and.returnValue(
+      of<DeviceDto[]>([
+        {
+          deviceId: 'dev-1',
+          publicKey: 'pk-1',
+          username: 'alice',
+        } as DeviceDto,
+      ]),
+    );
+
+    const groupChatService = jasmine.createSpyObj<GroupChatService>(
+      'GroupChatService',
+      ['getMessages', 'getDevices'],
+    );
+    groupChatService.getMessages.and.returnValue(of([]));
+    groupChatService.getDevices.and.returnValue(of<DeviceDto[]>([]));
+
+    e2eeService = jasmine.createSpyObj<E2eeService>('E2eeService', [
+      'ensureDeviceRegistered',
+      'encryptForDevices',
+      'decryptPayload',
+    ]);
+    e2eeService.ensureDeviceRegistered.and.resolveTo();
+    e2eeService.encryptForDevices.and.resolveTo({
+      v: 2,
+      senderDeviceId: 'dev-1',
+      ciphertext: 'encrypted-edit',
+    } as never);
+
+    const toast = jasmine.createSpyObj<UiToastService>('UiToastService', [
+      'error',
+      'warn',
+    ]);
+    const groupService = jasmine.createSpyObj<GroupService>('GroupService', [
+      'getGroupDetails',
+    ]);
+    const userService = jasmine.createSpyObj<UserService>('UserService', [
+      'getProfilePictureUrl',
+    ]);
+
+    await TestBed.configureTestingModule({
+      imports: [PrivateChatDialogComponent],
+      providers: [
+        { provide: WebSocketService, useValue: wsService },
+        { provide: PrivateChatService, useValue: chatService },
+        { provide: GroupChatService, useValue: groupChatService },
+        { provide: E2eeService, useValue: e2eeService },
+        { provide: UiToastService, useValue: toast },
+        { provide: GroupService, useValue: groupService },
+        { provide: UserService, useValue: userService },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(PrivateChatDialogComponent);
+    component = fixture.componentInstance;
+    component.username = 'bob';
+    component.currentUsername = 'alice';
+    component.privateChatId = 10;
+    fixture.detectChanges();
+  });
+
+  it('allows editing only own non-deleted text messages with clientMessageId or server id', () => {
+    expect(
+      component.canEditMessage({
+        kind: 'text',
+        content: 'hello',
+        senderUsername: 'alice',
+        editAllowed: true,
+        timestamp: '2026-12-28T10:00:00.000Z',
+        clientMessageId: 'msg-1',
+      }),
+    ).toBeTrue();
+
+    expect(
+      component.canEditMessage({
+        id: 42,
+        kind: 'text',
+        content: 'legacy',
+        senderUsername: 'alice',
+        editAllowed: false,
+        timestamp: '2026-12-28T10:00:00.000Z',
+      }),
+    ).toBeFalse();
+
+    expect(
+      component.canEditMessage({
+        id: 43,
+        kind: 'text',
+        content: 'eligible without client ID',
+        senderUsername: 'alice',
+        timestamp: '2026-12-28T10:00:00.000Z',
+        editAllowed: true,
+      }),
+    ).toBeTrue();
+
+    expect(
+      component.canEditMessage({
+        id: 44,
+        kind: 'text',
+        content: 'unknown eligibility',
+        senderUsername: 'alice',
+        timestamp: '2026-12-28T10:00:00.000Z',
+      }),
+    ).toBeFalse();
+
+    expect(
+      component.canEditMessage({
+        kind: 'text',
+        content: 'hello',
+        senderUsername: 'bob',
+        timestamp: '2026-12-28T10:00:00.000Z',
+        clientMessageId: 'msg-2',
+      }),
+    ).toBeFalse();
+
+    expect(
+      component.canEditMessage({
+        kind: 'sticker',
+        content: 'Sticker',
+        senderUsername: 'alice',
+        editAllowed: true,
+        timestamp: '2026-12-28T10:00:00.000Z',
+        clientMessageId: 'msg-3',
+      }),
+    ).toBeFalse();
+
+    expect(
+      component.canEditMessage({
+        kind: 'text',
+        content: 'deleted',
+        senderUsername: 'alice',
+        editAllowed: true,
+        timestamp: '2026-12-28T10:00:00.000Z',
+        clientMessageId: 'msg-4',
+        deleted: true,
+      }),
+    ).toBeFalse();
+
+    expect(
+      component.canEditMessage({
+        kind: 'text',
+        content: 'expired',
+        senderUsername: 'alice',
+        editAllowed: true,
+        timestamp: '2026-12-28T10:00:00.000Z',
+        clientMessageId: 'msg-5',
+        editDeadline: new Date(Date.now() - 60_000).toISOString(),
+      }),
+    ).toBeFalse();
+
+    expect(
+      component.canEditMessage({
+        kind: 'text',
+        content: 'eligible',
+        senderUsername: 'alice',
+        editAllowed: true,
+        timestamp: '2026-12-28T10:00:00.000Z',
+        clientMessageId: 'msg-6',
+        editDeadline: new Date(Date.now() + 60_000).toISOString(),
+      }),
+    ).toBeTrue();
+  });
+
+  it('rejects blank edits without sending', async () => {
+    const msg = {
+      kind: 'text' as const,
+      content: 'original',
+      senderUsername: 'alice',
+      editAllowed: true,
+      privateChatId: 10,
+      timestamp: '2026-12-28T10:00:00.000Z',
+      clientMessageId: 'msg-1',
+    };
+
+    component.startEditing(msg);
+    component.editingText = '   ';
+    await component.saveEdit(msg);
+
+    expect(component.editErrorMessage).toBe('Message cannot be empty');
+    expect(wsService.sendEditMessage).not.toHaveBeenCalled();
+  });
+
+  it('encrypts and sends edit payload over WebSocket and waits for server ack before closing', fakeAsync(() => {
+    const msg = {
+      id: 101,
+      kind: 'text' as const,
+      content: 'original',
+      senderUsername: 'alice',
+      editAllowed: true,
+      privateChatId: 10,
+      timestamp: '2026-12-28T10:00:00.000Z',
+      clientMessageId: 'msg-1',
+    };
+    component.messages = [msg];
+
+    e2eeService.decryptPayload.and.resolveTo(
+      JSON.stringify({ v: 2, kind: 'text', text: 'updated text' }),
+    );
+
+    component.startEditing(msg);
+    component.editingText = 'updated text';
+    void component.saveEdit(msg);
+    tick();
+
+    expect(e2eeService.encryptForDevices).toHaveBeenCalled();
+    expect(wsService.sendEditMessage).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        messageId: 101,
+        clientMessageId: 'msg-1',
+        privateChatId: 10,
+        groupId: null,
+        senderDeviceId: 'dev-1',
+      }),
+    );
+    expect(component.editingMessageKey).toBe('msg-1');
+    expect(component.isSavingEdit).toBeTrue();
+
+    const request = wsService.sendEditMessage.calls.mostRecent().args[0];
+    expect(request.editRequestId).toBeTruthy();
+    editedEvents.next({
+      ...request,
+      editedAt: '2026-12-28T10:05:00.000Z',
+    });
+    tick();
+
+    expect(component.editingMessageKey).toBeNull();
+    expect(component.isSavingEdit).toBeFalse();
+    expect(component.messages[0].content).toBe('updated text');
+    discardPeriodicTasks();
+  }));
+
+  it('preserves draft and shows error when server rejects edit', fakeAsync(() => {
+    const msg = {
+      id: 102,
+      kind: 'text' as const,
+      content: 'original',
+      senderUsername: 'alice',
+      editAllowed: true,
+      privateChatId: 10,
+      timestamp: '2026-12-28T10:00:00.000Z',
+      clientMessageId: 'msg-2',
+    };
+    component.messages = [msg];
+
+    component.startEditing(msg);
+    component.editingText = 'my draft';
+    void component.saveEdit(msg);
+    tick();
+
+    const request = wsService.sendEditMessage.calls.mostRecent().args[0];
+    chatErrors.next({
+      error: 'Unrelated send failed',
+      clientMessageId: 'other-message',
+    });
+    chatErrors.next({
+      error: 'Another edit failed',
+      editRequestId: 'other-request',
+    });
+    tick();
+    expect(component.isSavingEdit).toBeTrue();
+    expect(component.editingText).toBe('my draft');
+
+    chatErrors.next({
+      error: 'Message edit window has expired',
+      editRequestId: request.editRequestId,
+    });
+    tick();
+
+    expect(component.editingMessageKey).toBe('msg-2');
+    expect(component.editingText).toBe('my draft');
+    expect(component.isSavingEdit).toBeFalse();
+    expect(component.editErrorMessage).toBe('Message edit window has expired');
+    discardPeriodicTasks();
+  }));
+
+  it('preserves draft and resets saving state when edit acknowledgement times out', fakeAsync(() => {
+    const msg = {
+      id: 103,
+      kind: 'text' as const,
+      content: 'original',
+      senderUsername: 'alice',
+      editAllowed: true,
+      privateChatId: 10,
+      timestamp: '2026-12-28T10:00:00.000Z',
+      clientMessageId: 'msg-3',
+    };
+    component.messages = [msg];
+
+    component.startEditing(msg);
+    component.editingText = 'pending draft';
+    void component.saveEdit(msg);
+    tick();
+
+    expect(component.isSavingEdit).toBeTrue();
+    tick(10000);
+
+    expect(component.editingMessageKey).toBe('msg-3');
+    expect(component.editingText).toBe('pending draft');
+    expect(component.isSavingEdit).toBeFalse();
+    expect(component.editErrorMessage).toBe(
+      'Could not confirm the edit. Your draft was preserved.',
+    );
+    discardPeriodicTasks();
+  }));
+
+  it('keeps the active draft when another device edits the same message', fakeAsync(() => {
+    const msg = {
+      id: 104,
+      kind: 'text' as const,
+      content: 'original',
+      senderUsername: 'alice',
+      editAllowed: true,
+      privateChatId: 10,
+      timestamp: '2026-12-28T10:00:00.000Z',
+      clientMessageId: 'msg-4',
+    };
+    component.messages = [msg];
+    component.startEditing(msg);
+    component.editingText = 'my local draft';
+    void component.saveEdit(msg);
+    tick();
+    const request = wsService.sendEditMessage.calls.mostRecent().args[0];
+    e2eeService.decryptPayload.and.resolveTo(
+      JSON.stringify({ v: 2, kind: 'text', text: 'remote edit' }),
+    );
+    editedEvents.next({
+      ...request,
+      editRequestId: 'another-device-request',
+      e2eePayload: 'remote-payload',
+      editedAt: '2026-12-28T10:04:00.000Z',
+    });
+    tick();
+    expect(component.messages[0].content).toBe('remote edit');
+    expect(component.editingText).toBe('my local draft');
+    expect(component.isSavingEdit).toBeTrue();
+    editedEvents.next({ ...request, editedAt: '2026-12-28T10:05:00.000Z' });
+    tick();
+    expect(component.messages[0].content).toBe('my local draft');
+    expect(component.editingMessageKey).toBeNull();
+    discardPeriodicTasks();
+  }));
+
+  it('confirms a persisted edit from history if the WebSocket acknowledgement is lost', fakeAsync(() => {
+    const msg = {
+      id: 105,
+      kind: 'text' as const,
+      content: 'original',
+      senderUsername: 'alice',
+      editAllowed: true,
+      privateChatId: 10,
+      timestamp: '2026-12-28T10:00:00.000Z',
+      clientMessageId: 'msg-5',
+    };
+    component.messages = [msg];
+    component.startEditing(msg);
+    component.editingText = 'persisted draft';
+    void component.saveEdit(msg);
+    tick();
+    const request = wsService.sendEditMessage.calls.mostRecent().args[0];
+    chatService.getMessages.and.returnValue(
+      of([
+        {
+          ...msg,
+          e2eePayload: request.e2eePayload,
+          editedAt: '2026-12-28T10:05:00.000Z',
+        },
+      ]),
+    );
+    tick(10000);
+    expect(component.isSavingEdit).toBeFalse();
+    expect(component.editingMessageKey).toBeNull();
+    expect(component.messages[0].content).toBe('persisted draft');
+    expect(component.messages[0].edited).toBeTrue();
+    discardPeriodicTasks();
+  }));
+
+  it('decrypts live edited message events (including server messageId fallback) and renders (edited) badge', fakeAsync(() => {
+    component.messages = [
+      {
+        id: 55,
+        kind: 'text',
+        content: 'original',
+        senderUsername: 'alice',
+        editAllowed: true,
+        privateChatId: 10,
+        timestamp: '2026-12-28T10:00:00.000Z',
+      },
+    ];
+    fixture.detectChanges();
+
+    e2eeService.decryptPayload.and.resolveTo(
+      JSON.stringify({
+        v: 2,
+        kind: 'text',
+        text: 'edited live',
+        clientTimestamp: '2026-12-28T10:00:00.000Z',
+      }),
+    );
+
+    editedEvents.next({
+      messageId: 55,
+      privateChatId: 10,
+      e2eePayload: '{"ciphertext":"edited"}',
+      senderDeviceId: 'dev-1',
+      editedAt: '2026-12-28T10:05:00.000Z',
+    });
+
+    tick();
+    fixture.detectChanges();
+
+    expect(component.messages[0].content).toBe('edited live');
+    expect(component.messages[0].edited).toBeTrue();
+    expect(component.messages[0].editedAt).toBe('2026-12-28T10:05:00.000Z');
+    const badge = fixture.debugElement.query(By.css('.message-edited-badge'));
+    expect(badge).toBeTruthy();
+    expect(badge.nativeElement.textContent).toContain('(edited)');
+    discardPeriodicTasks();
+  }));
+
+  it('queues edits received while history is loading and applies them after history resolves', fakeAsync(() => {
+    const history$ = new Subject<ChatMessageDto[]>();
+    chatService.getMessages.and.returnValue(history$.asObservable());
+
+    e2eeService.decryptPayload.and.callFake(async (payload: string) => {
+      if (payload === 'hist-payload') {
+        return JSON.stringify({ v: 2, kind: 'text', text: 'from history' });
+      }
+      return JSON.stringify({
+        v: 2,
+        kind: 'text',
+        text: 'edited after history',
+      });
+    });
+
+    (component as unknown as { loadMessages: () => void }).loadMessages();
+
+    editedEvents.next({
+      messageId: 201,
+      clientMessageId: 'cid-201',
+      privateChatId: 10,
+      e2eePayload: 'edit-payload',
+      senderDeviceId: 'dev-1',
+      editedAt: '2026-12-28T10:06:00.000Z',
+    });
+
+    history$.next([
+      {
+        id: 201,
+        senderUsername: 'alice',
+        editAllowed: true,
+        privateChatId: 10,
+        timestamp: '2026-12-28T10:00:00.000Z',
+        e2eePayload: 'hist-payload',
+        clientMessageId: 'cid-201',
+      },
+    ]);
+    history$.complete();
+
+    tick();
+    fixture.detectChanges();
+
+    expect(component.messages.length).toBe(1);
+    expect(component.messages[0].content).toBe('edited after history');
+    expect(component.messages[0].edited).toBeTrue();
+    discardPeriodicTasks();
+  }));
+
+  it('queues edits received while a live message is decrypting and applies them in order', fakeAsync(() => {
+    let resolveMessage!: (value: string) => void;
+    e2eeService.decryptPayload.and.callFake((payload: string) => {
+      if (payload === 'live-msg') {
+        return new Promise<string>((resolve) => {
+          resolveMessage = resolve;
+        });
+      }
+      return Promise.resolve(
+        JSON.stringify({ v: 2, kind: 'text', text: 'edited live msg' }),
+      );
+    });
+
+    liveMessages.next({
+      id: 301,
+      senderUsername: 'alice',
+      editAllowed: true,
+      privateChatId: 10,
+      timestamp: '2026-12-28T10:00:00.000Z',
+      e2eePayload: 'live-msg',
+      clientMessageId: 'cid-301',
+    });
+
+    editedEvents.next({
+      messageId: 301,
+      clientMessageId: 'cid-301',
+      privateChatId: 10,
+      e2eePayload: 'live-edit',
+      senderDeviceId: 'dev-1',
+      editedAt: '2026-12-28T10:07:00.000Z',
+    });
+
+    resolveMessage(
+      JSON.stringify({ v: 2, kind: 'text', text: 'initial live' }),
+    );
+    tick();
+    fixture.detectChanges();
+
+    expect(component.messages.length).toBe(1);
+    expect(component.messages[0].content).toBe('edited live msg');
+    expect(component.messages[0].edited).toBeTrue();
+    discardPeriodicTasks();
+  }));
+
+  it('rejects stale edits when a newer editedAt has already been applied', fakeAsync(() => {
+    component.messages = [
+      {
+        id: 401,
+        kind: 'text',
+        content: 'v1',
+        senderUsername: 'alice',
+        editAllowed: true,
+        privateChatId: 10,
+        timestamp: '2026-12-28T10:00:00.000Z',
+        clientMessageId: 'cid-401',
+      },
+    ];
+
+    let resolveOlder!: (value: string) => void;
+    let resolveNewer!: (value: string) => void;
+    e2eeService.decryptPayload.and.callFake((payload: string) => {
+      if (payload === 'older-edit') {
+        return new Promise<string>((resolve) => {
+          resolveOlder = resolve;
+        });
+      }
+      return new Promise<string>((resolve) => {
+        resolveNewer = resolve;
+      });
+    });
+
+    editedEvents.next({
+      messageId: 401,
+      clientMessageId: 'cid-401',
+      privateChatId: 10,
+      e2eePayload: 'newer-edit',
+      senderDeviceId: 'dev-1',
+      editedAt: '2026-12-28T10:10:00.000Z',
+    });
+
+    editedEvents.next({
+      messageId: 401,
+      clientMessageId: 'cid-401',
+      privateChatId: 10,
+      e2eePayload: 'older-edit',
+      senderDeviceId: 'dev-1',
+      editedAt: '2026-12-28T10:05:00.000Z',
+    });
+
+    resolveNewer(JSON.stringify({ v: 2, kind: 'text', text: 'v3 newer' }));
+    tick();
+    resolveOlder(JSON.stringify({ v: 2, kind: 'text', text: 'v2 older' }));
+    tick();
+
+    expect(component.messages[0].content).toBe('v3 newer');
+    expect(component.messages[0].editedAt).toBe('2026-12-28T10:10:00.000Z');
+    discardPeriodicTasks();
   }));
 });
