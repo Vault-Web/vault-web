@@ -36,6 +36,8 @@
           - 📄 [ChatErrorDto.java](backend/src/main/java/vaultWeb/dtos/ChatErrorDto.java)
           - 📄 [ChatMessageDeletedDto.java](backend/src/main/java/vaultWeb/dtos/ChatMessageDeletedDto.java)
           - 📄 [ChatMessageDto.java](backend/src/main/java/vaultWeb/dtos/ChatMessageDto.java)
+          - 📄 [ChatMessageEditedDto.java](backend/src/main/java/vaultWeb/dtos/ChatMessageEditedDto.java)
+          - 📄 [ChatMessageReactionDto.java](backend/src/main/java/vaultWeb/dtos/ChatMessageReactionDto.java)
           - 📄 [ClearChatRequestDto.java](backend/src/main/java/vaultWeb/dtos/ClearChatRequestDto.java)
           - 📄 [CreateGroupFromChatsRequest.java](backend/src/main/java/vaultWeb/dtos/CreateGroupFromChatsRequest.java)
           - 📄 [DeviceDto.java](backend/src/main/java/vaultWeb/dtos/DeviceDto.java)
@@ -67,6 +69,7 @@
           - 📄 [AlreadyMemberException.java](backend/src/main/java/vaultWeb/exceptions/AlreadyMemberException.java)
           - 📄 [AlreadyVotedException.java](backend/src/main/java/vaultWeb/exceptions/AlreadyVotedException.java)
           - 📄 [ApiErrorResponse.java](backend/src/main/java/vaultWeb/exceptions/ApiErrorResponse.java)
+          - 📄 [ChatMessageEditException.java](backend/src/main/java/vaultWeb/exceptions/ChatMessageEditException.java)
           - 📄 [DecryptionFailedException.java](backend/src/main/java/vaultWeb/exceptions/DecryptionFailedException.java)
           - 📄 [DuplicateUsernameException.java](backend/src/main/java/vaultWeb/exceptions/DuplicateUsernameException.java)
           - 📄 [EncryptionFailedException.java](backend/src/main/java/vaultWeb/exceptions/EncryptionFailedException.java)
@@ -89,6 +92,7 @@
             - 📄 [UserNotFoundException.java](backend/src/main/java/vaultWeb/exceptions/notfound/UserNotFoundException.java)
         - 📁 **models**
           - 📄 [ChatMessage.java](backend/src/main/java/vaultWeb/models/ChatMessage.java)
+          - 📄 [ChatMessageReaction.java](backend/src/main/java/vaultWeb/models/ChatMessageReaction.java)
           - 📄 [Device.java](backend/src/main/java/vaultWeb/models/Device.java)
           - 📄 [Group.java](backend/src/main/java/vaultWeb/models/Group.java)
           - 📄 [GroupMember.java](backend/src/main/java/vaultWeb/models/GroupMember.java)
@@ -109,8 +113,10 @@
             - 📄 [MessageStatus.java](backend/src/main/java/vaultWeb/models/enums/MessageStatus.java)
             - 📄 [MessageType.java](backend/src/main/java/vaultWeb/models/enums/MessageType.java)
             - 📄 [PatScope.java](backend/src/main/java/vaultWeb/models/enums/PatScope.java)
+            - 📄 [ReactionAction.java](backend/src/main/java/vaultWeb/models/enums/ReactionAction.java)
             - 📄 [Role.java](backend/src/main/java/vaultWeb/models/enums/Role.java)
         - 📁 **repositories**
+          - 📄 [ChatMessageReactionRepository.java](backend/src/main/java/vaultWeb/repositories/ChatMessageReactionRepository.java)
           - 📄 [ChatMessageRepository.java](backend/src/main/java/vaultWeb/repositories/ChatMessageRepository.java)
           - 📄 [DeviceRepository.java](backend/src/main/java/vaultWeb/repositories/DeviceRepository.java)
           - 📄 [GroupMemberRepository.java](backend/src/main/java/vaultWeb/repositories/GroupMemberRepository.java)
@@ -132,6 +138,7 @@
           - 📄 [JwtUtil.java](backend/src/main/java/vaultWeb/security/JwtUtil.java)
           - 📄 [MediaTokenService.java](backend/src/main/java/vaultWeb/security/MediaTokenService.java)
           - 📄 [RateLimitFilter.java](backend/src/main/java/vaultWeb/security/RateLimitFilter.java)
+          - 📄 [RetryAfter.java](backend/src/main/java/vaultWeb/security/RetryAfter.java)
           - 📄 [SigningSecrets.java](backend/src/main/java/vaultWeb/security/SigningSecrets.java)
           - 📄 [TokenHashUtil.java](backend/src/main/java/vaultWeb/security/TokenHashUtil.java)
           - 📁 **annotations**
@@ -204,6 +211,8 @@
           - 📄 [PollVoteRepositoryTest.java](backend/src/test/java/vaultWeb/repositories/PollVoteRepositoryTest.java)
         - 📁 **security**
           - 📄 [MediaTokenServiceTest.java](backend/src/test/java/vaultWeb/security/MediaTokenServiceTest.java)
+          - 📄 [RateLimitFilterTest.java](backend/src/test/java/vaultWeb/security/RateLimitFilterTest.java)
+          - 📄 [RetryAfterTest.java](backend/src/test/java/vaultWeb/security/RetryAfterTest.java)
           - 📄 [SigningSecretsConfigurationTest.java](backend/src/test/java/vaultWeb/security/SigningSecretsConfigurationTest.java)
           - 📄 [SigningSecretsTest.java](backend/src/test/java/vaultWeb/security/SigningSecretsTest.java)
           - 📁 **aspects**
@@ -219,6 +228,8 @@
           - 📄 [GroupServiceTest.java](backend/src/test/java/vaultWeb/services/GroupServiceTest.java)
           - 📄 [MediaPreviewServiceTest.java](backend/src/test/java/vaultWeb/services/MediaPreviewServiceTest.java)
           - 📄 [PollServiceTest.java](backend/src/test/java/vaultWeb/services/PollServiceTest.java)
+          - 📄 [PollUpdateIntegrationTest.java](backend/src/test/java/vaultWeb/services/PollUpdateIntegrationTest.java)
+          - 📄 [PrivateChatCreationIntegrationTest.java](backend/src/test/java/vaultWeb/services/PrivateChatCreationIntegrationTest.java)
           - 📄 [PrivateChatServiceTest.java](backend/src/test/java/vaultWeb/services/PrivateChatServiceTest.java)
           - 📄 [ProfilePictureServiceTest.java](backend/src/test/java/vaultWeb/services/ProfilePictureServiceTest.java)
           - 📄 [ProjectIntegrationTest.java](backend/src/test/java/vaultWeb/services/ProjectIntegrationTest.java)
@@ -263,6 +274,8 @@
         - 📄 [ChatErrorDto.ts](frontend/src/app/models/dtos/ChatErrorDto.ts)
         - 📄 [ChatMessageDeletedDto.ts](frontend/src/app/models/dtos/ChatMessageDeletedDto.ts)
         - 📄 [ChatMessageDto.ts](frontend/src/app/models/dtos/ChatMessageDto.ts)
+        - 📄 [ChatMessageEditedDto.ts](frontend/src/app/models/dtos/ChatMessageEditedDto.ts)
+        - 📄 [ChatMessageReactionDto.ts](frontend/src/app/models/dtos/ChatMessageReactionDto.ts)
         - 📄 [ClearChatRequestDto.ts](frontend/src/app/models/dtos/ClearChatRequestDto.ts)
         - 📄 [CreateGroupFromChatsRequest.ts](frontend/src/app/models/dtos/CreateGroupFromChatsRequest.ts)
         - 📄 [CreatePersonalAccessTokenRequest.ts](frontend/src/app/models/dtos/CreatePersonalAccessTokenRequest.ts)
@@ -304,6 +317,10 @@
         - 📄 [cloud.component.scss](frontend/src/app/pages/cloud/cloud.component.scss)
         - 📄 [cloud.component.spec.ts](frontend/src/app/pages/cloud/cloud.component.spec.ts)
         - 📄 [cloud.component.ts](frontend/src/app/pages/cloud/cloud.component.ts)
+        - 📁 **guest-permissions**
+          - 📄 [guest-permissions.component.scss](frontend/src/app/pages/cloud/guest-permissions/guest-permissions.component.scss)
+          - 📄 [guest-permissions.component.spec.ts](frontend/src/app/pages/cloud/guest-permissions/guest-permissions.component.spec.ts)
+          - 📄 [guest-permissions.component.ts](frontend/src/app/pages/cloud/guest-permissions/guest-permissions.component.ts)
         - 📁 **move-to-dialog**
           - 📄 [move-to-dialog.component.html](frontend/src/app/pages/cloud/move-to-dialog/move-to-dialog.component.html)
           - 📄 [move-to-dialog.component.spec.ts](frontend/src/app/pages/cloud/move-to-dialog/move-to-dialog.component.spec.ts)
