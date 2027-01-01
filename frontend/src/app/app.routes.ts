@@ -22,6 +22,24 @@ export const routes: Routes = [
   { path: 'login', component: LoginComponent, data: { hideNavbar: true } },
   { path: '', component: HomeComponent, canActivate: [authGuard] },
   {
+    path: 'chats',
+    redirectTo: '',
+    pathMatch: 'full',
+  },
+  {
+    path: 'chats/private/:id',
+    component: HomeComponent,
+    canActivate: [authGuard],
+    data: { chatType: 'private' },
+  },
+  {
+    path: 'chats/group/:id',
+    component: HomeComponent,
+    canActivate: [authGuard],
+    data: { chatType: 'group' },
+  },
+
+  {
     path: 'dashboard',
     component: DashboardComponent,
     canActivate: [authGuard],

@@ -332,19 +332,17 @@
   </ng-template>
 </p-dialog>
 
-<app-private-chat-dialog
-  *ngIf="
-    (selectedUsername && privateChatId) ||
-    (selectedGroupName && selectedGroupId)
-  "
-  [username]="selectedUsername || ''"
-  [currentUsername]="currentUsername"
-  [privateChatId]="privateChatId"
-  [otherUserPicUrl]="
-    getProfilePictureUrl(getUserByUsername(selectedUsername || ''))
-  "
-  [currentUserPicUrl]="getProfilePictureUrl(getCurrentUser())"
-  [groupId]="selectedGroupId"
-  [groupName]="selectedGroupName"
-  (closeChat)="closeChat()"
-/>
+@for (chatKey of activeChatKey ? [activeChatKey] : []; track chatKey) {
+  <app-private-chat-dialog
+    [username]="selectedUsername || ''"
+    [currentUsername]="currentUsername"
+    [privateChatId]="privateChatId"
+    [otherUserPicUrl]="
+      getProfilePictureUrl(getUserByUsername(selectedUsername || ''))
+    "
+    [currentUserPicUrl]="getProfilePictureUrl(getCurrentUser())"
+    [groupId]="selectedGroupId"
+    [groupName]="selectedGroupName"
+    (closeChat)="closeChat()"
+  />
+}
