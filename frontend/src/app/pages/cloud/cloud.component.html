@@ -182,9 +182,22 @@
     </p-toolbar>
   </section>
 
-  <div *ngIf="loading" class="cloud-state text-xxs sm:text-xs">
-    <i class="pi pi-spin pi-spinner"></i>
-    Loading folder...
+  <div
+    *ngIf="loading"
+    class="loading-state space-y-2 py-2"
+    role="status"
+    aria-busy="true"
+  >
+    <span class="sr-only">Loading folder...</span>
+    <div
+      *ngFor="let _ of [0, 1, 2, 3, 4, 5]"
+      class="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-[var(--color-border)]"
+    >
+      <div class="skeleton w-5 h-5 rounded flex-shrink-0"></div>
+      <div class="skeleton h-3.5 flex-1 max-w-xs rounded"></div>
+      <div class="skeleton h-3 w-16 rounded hidden sm:block"></div>
+      <div class="skeleton h-3 w-24 rounded hidden md:block"></div>
+    </div>
   </div>
 
   <div *ngIf="error" class="cloud-state cloud-state-error text-xxs sm:text-xs">
@@ -193,7 +206,7 @@
   </div>
 
   <section
-    *ngIf="currentFolder || sharedMode"
+    *ngIf="!loading && (currentFolder || sharedMode)"
     class="cloud-table-wrap"
     [class.drag-over]="isExternalDrag"
     (dragover)="onExternalDragOver($event)"
@@ -207,7 +220,6 @@
       [rows]="pageSize"
       [first]="contentFirst"
       [totalRecords]="totalElements"
-      [loading]="loading"
       [showCurrentPageReport]="true"
       currentPageReportTemplate="Page {currentPage} of {totalPages} ({totalRecords} items)"
       (onLazyLoad)="onPageChange($event)"

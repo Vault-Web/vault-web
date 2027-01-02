@@ -161,6 +161,10 @@ export class PrivateChatDialogComponent
   private loadMessagesSub?: Subscription;
   private loadGeneration = 0;
   private isLoadingHistory = false;
+
+  get showInitialHistorySkeleton(): boolean {
+    return this.isLoadingHistory && this.messages.length === 0;
+  }
   private readonly pendingLiveEvents: LiveChatEvent[] = [];
   private pendingReactionEvents: PendingReaction[] = [];
   private processingLiveEvents = false;

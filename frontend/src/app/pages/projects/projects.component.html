@@ -33,7 +33,18 @@
         </button>
       </div>
       <p *ngIf="listError" role="alert">{{ listError }}</p>
-      <p *ngIf="loadingList" role="status">Loading projects…</p>
+      <div
+        *ngIf="loadingList"
+        class="loading-state space-y-2 py-2"
+        role="status"
+        aria-busy="true"
+      >
+        <span class="sr-only">Loading projects…</span>
+        <div
+          *ngFor="let _ of [0, 1, 2, 3]"
+          class="skeleton h-9 w-full rounded-lg"
+        ></div>
+      </div>
       <p
         *ngIf="!loadingList && !listError && projects.length === 0"
         class="muted"
@@ -62,7 +73,18 @@
       [attr.aria-busy]="loading || busy"
     >
       <p *ngIf="error" class="panel" role="alert">{{ error }}</p>
-      <p *ngIf="loading" class="panel" role="status">Loading project…</p>
+      <div
+        *ngIf="loading"
+        class="panel loading-state space-y-4"
+        role="status"
+        aria-busy="true"
+      >
+        <span class="sr-only">Loading project…</span>
+        <div class="skeleton h-7 w-48 rounded"></div>
+        <div class="skeleton h-4 w-72 rounded"></div>
+        <div class="skeleton h-32 w-full rounded-lg"></div>
+        <div class="skeleton h-24 w-full rounded-lg"></div>
+      </div>
       <div
         *ngIf="!selected && !creating && !loading && !error"
         class="panel empty-state"

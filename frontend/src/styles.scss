@@ -348,3 +348,32 @@ body {
     color: #fbbf24;
   }
 }
+
+.skeleton,
+.loading-state .skeleton {
+  border-radius: 1rem;
+  background: linear-gradient(
+    90deg,
+    var(--color-border),
+    var(--color-surface-hover),
+    var(--color-border)
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .loading-state .skeleton {
+    animation: none;
+  }
+}
