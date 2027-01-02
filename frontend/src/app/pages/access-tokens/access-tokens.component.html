@@ -28,8 +28,22 @@
     </div>
   </section>
 
-  <div *ngIf="loading" class="tokens-state text-xxs sm:text-xs">
-    <i class="pi pi-spin pi-spinner"></i> Loading...
+  <div
+    *ngIf="loading"
+    class="loading-state space-y-2 py-3"
+    role="status"
+    aria-busy="true"
+  >
+    <span class="sr-only">Loading...</span>
+    <div
+      *ngFor="let _ of [0, 1, 2, 3]"
+      class="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-[var(--color-border)]"
+    >
+      <div class="skeleton h-4 w-32 rounded"></div>
+      <div class="skeleton h-4 w-24 rounded hidden sm:block"></div>
+      <div class="skeleton h-4 flex-1 rounded"></div>
+      <div class="skeleton h-6 w-16 rounded"></div>
+    </div>
   </div>
   <div
     *ngIf="error"

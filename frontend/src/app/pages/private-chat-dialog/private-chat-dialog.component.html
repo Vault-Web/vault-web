@@ -88,6 +88,32 @@
       #messageContainer
     >
       <div
+        *ngIf="showInitialHistorySkeleton"
+        class="loading-state space-y-3 py-2"
+        role="status"
+        aria-busy="true"
+      >
+        <span class="sr-only">Loading messages...</span>
+        <div
+          *ngFor="let idx of [0, 1, 2, 3, 4]"
+          class="flex items-end gap-2"
+          [ngClass]="idx % 2 === 1 ? 'justify-end' : 'justify-start'"
+        >
+          <div
+            *ngIf="idx % 2 === 0"
+            class="skeleton w-8 h-8 rounded-full flex-shrink-0"
+          ></div>
+          <div
+            class="skeleton h-12 rounded-xl"
+            [ngClass]="idx % 2 === 1 ? 'w-48' : 'w-56'"
+          ></div>
+          <div
+            *ngIf="idx % 2 === 1"
+            class="skeleton w-8 h-8 rounded-full flex-shrink-0"
+          ></div>
+        </div>
+      </div>
+      <div
         *ngIf="activeReactionMessageKey"
         class="fixed inset-0 z-40"
         (click)="closeMessageReactionMenu()"

@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { ProjectsComponent } from './projects.component';
 import { Project, ProjectService } from '../../services/project.service';
@@ -8,6 +8,7 @@ import { AuthService } from '../../services/auth.service';
 
 describe('ProjectsComponent', () => {
   let service: jasmine.SpyObj<ProjectService>;
+  let fixture: ComponentFixture<ProjectsComponent>;
   let component: ProjectsComponent;
   const project = (id = 1, role: Project['role'] = 'OWNER'): Project => ({
     id,
@@ -54,7 +55,8 @@ describe('ProjectsComponent', () => {
         { provide: AuthService, useValue: { getUsername: () => 'owner' } },
       ],
     });
-    component = TestBed.createComponent(ProjectsComponent).componentInstance;
+    fixture = TestBed.createComponent(ProjectsComponent);
+    component = fixture.componentInstance;
   });
   it('ignores a stale overview after selection changes', () => {
     const first = new Subject<Project>();
@@ -166,5 +168,19 @@ describe('ProjectsComponent', () => {
     expect(component.selected).toBeNull();
     expect(component.name).toBe('');
     expect(component.loading).toBeFalse();
+  });
+
+  it('renders skeleton placeholders while loading list and project details', () => {
+    component.loadingList = true;
+    component.loading = true;
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelectorAll('.loading-state .skeleton').length,
+    ).toBeGreaterThan(0);
+
+    component.loadingList = false;
+    component.loading = false;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.loading-state')).toBeNull();
   });
 });

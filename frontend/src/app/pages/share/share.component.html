@@ -3,9 +3,17 @@
     class="share-card"
     [class.share-card-wide]="isFolder && opened && canView"
   >
-    <div *ngIf="loading" class="share-state text-xxs sm:text-xs" role="status">
-      <i class="pi pi-spin pi-spinner"></i>
-      Loading share...
+    <div
+      *ngIf="loading"
+      class="loading-state space-y-4 py-4"
+      role="status"
+      aria-busy="true"
+    >
+      <span class="sr-only">Loading share...</span>
+      <div class="skeleton w-12 h-12 rounded-full mx-auto"></div>
+      <div class="skeleton h-5 w-48 rounded mx-auto"></div>
+      <div class="skeleton h-4 w-64 rounded mx-auto"></div>
+      <div class="skeleton h-10 w-36 rounded mx-auto"></div>
     </div>
 
     <div *ngIf="!loading && unavailable" class="share-centered">
@@ -235,10 +243,19 @@
       >
         <div
           *ngIf="browsing"
-          class="share-state text-xxs sm:text-xs"
+          class="loading-state space-y-2 py-3"
           role="status"
+          aria-busy="true"
         >
-          <i class="pi pi-spin pi-spinner"></i> Loading folder...
+          <span class="sr-only">Loading folder...</span>
+          <div
+            *ngFor="let _ of [0, 1, 2, 3, 4]"
+            class="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-[var(--color-border)]"
+          >
+            <div class="skeleton w-5 h-5 rounded flex-shrink-0"></div>
+            <div class="skeleton h-3.5 flex-1 max-w-xs rounded"></div>
+            <div class="skeleton h-3 w-16 rounded hidden sm:block"></div>
+          </div>
         </div>
 
         <div
